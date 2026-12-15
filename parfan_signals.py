@@ -1,3 +1,4 @@
+
 import json
 import os
 import urllib.parse
@@ -85,7 +86,6 @@ def get_candles(symbol, interval, limit=250):
     candles = []
 
     for row in rows:
-
         if isinstance(row, dict):
             t = int(row.get("time", row.get("openTime", 0)))
 
@@ -117,6 +117,7 @@ def get_candles(symbol, interval, limit=250):
                 "volume": v
             })
 
+    # Orden cronológico: de la vela más antigua a la más nueva.
     candles.sort(key=lambda x: x["time"])
 
     unique = {
@@ -194,10 +195,8 @@ def atr(candles, period=14):
     trs = []
 
     for i, candle in enumerate(candles):
-
         if i == 0:
             tr = candle["high"] - candle["low"]
-
         else:
             previous_close = candles[i - 1]["close"]
 
@@ -242,7 +241,6 @@ def detect_extreme_cross(candles):
         start - 1,
         -1
     ):
-
         if i < EXTREME_LOOKBACK_1M - 1:
             continue
 
@@ -262,8 +260,7 @@ def detect_extreme_cross(candles):
         if not bullish and not bearish:
             continue
 
-        # El rango se calcula con las 30 velas
-        # que terminan exactamente en la vela del cruce.
+        # Rango de las 30 velas hasta el cruce.
         window = candles[
             i - EXTREME_LOOKBACK_1M + 1:i + 1
         ]
@@ -358,7 +355,6 @@ def make_signal_chart(
     offset = len(candles) - len(view)
 
     for i, candle in enumerate(view):
-
         color = (
             "#20c878"
             if candle["close"] >= candle["open"]
@@ -425,7 +421,6 @@ def make_signal_chart(
     ]
 
     for price, color, label in levels:
-
         ax.axhline(
             price,
             color=color,
@@ -509,7 +504,6 @@ def telegram_photo(caption, image_bytes):
         ("chat_id", chat_id),
         ("caption", caption)
     ):
-
         body.extend(
             f"--{boundary}\r\n"
             f"Content-Disposition: form-data; "
@@ -599,7 +593,6 @@ def save_state(state):
 
 
 def process_symbol(symbol, state):
-
     h1 = get_candles(symbol, "1h", 180)
     m5 = get_candles(symbol, "5m", 180)
     m1 = get_candles(symbol, "1m", 180)
@@ -619,27 +612,22 @@ def process_symbol(symbol, state):
 
     # PRIMER FILTRO: RSI 1H.
     if rsi1 <= OVERSOLD:
-
         side = "LONG"
         setup_key = f"{symbol}_LONG"
 
     elif rsi1 >= OVERBOUGHT:
-
         side = "SHORT"
         setup_key = f"{symbol}_SHORT"
 
     else:
-
         state.pop(f"{symbol}_LONG", None)
         state.pop(f"{symbol}_SHORT", None)
-
         return
 
     setup_id = str(h1[-1]["time"])
 
     # Aviso inicial de sobrecompra o sobreventa.
     if state.get(setup_key) != setup_id:
-
         label = (
             "SOBREVENTA"
             if side == "LONG"
@@ -670,9 +658,7 @@ def process_symbol(symbol, state):
     if not cross or cross["side"] != side:
         return
 
-    # Identificar el cruce exacto para no repetir alertas.
     cross_time = str(cross["time"])
-
     signal_key = f"{symbol}_{side}_entry"
 
     if state.get(signal_key) == cross_time:
@@ -680,7 +666,6 @@ def process_symbol(symbol, state):
 
     # Entrada y ATR calculados hasta la vela del cruce.
     cross_candles = m1[:cross["index"] + 1]
-
     entry = cross["price"]
 
     current_atr = atr(
@@ -695,13 +680,10 @@ def process_symbol(symbol, state):
     risk = current_atr * ATR_STOP_MULTIPLIER
 
     if side == "LONG":
-
         sl = entry - risk
         tp1 = entry + risk * TP1_R
         tp2 = entry + risk * TP2_R
-
     else:
-
         sl = entry + risk
         tp1 = entry - risk * TP1_R
         tp2 = entry - risk * TP2_R
@@ -744,12 +726,10 @@ def process_symbol(symbol, state):
 
 
 def main():
-
     for required in (
         "TELEGRAM_BOT_TOKEN",
         "TELEGRAM_CHAT_ID"
     ):
-
         if not os.getenv(required):
             raise RuntimeError(
                 f"Falta el secreto {required}"
@@ -757,18 +737,26 @@ def main():
 
     state = load_state()
 
+    # PRUEBA DE TELEGRAM: SE ENVÍA UNA SOLA VEZ.
+    if not state.get("telegram_test_sent"):
+        telegram_message(
+            "PARFAN TRADING ENGINE\n"
+            "Conexion con Telegram funcionando correctamente."
+        )
+
+        state["telegram_test_sent"] = True
+        save_state(state)
+
+        print("Prueba de Telegram enviada correctamente.")
+
     errors = []
 
     for symbol in SYMBOLS:
-
         try:
-
             print(f"Analizando {symbol}...")
-
             process_symbol(symbol, state)
 
         except Exception as exc:
-
             errors.append(
                 f"{symbol}: {exc}"
             )
@@ -780,7 +768,6 @@ def main():
     save_state(state)
 
     if errors:
-
         telegram_message(
             "PARFAN | ERRORES DE ANALISIS\n"
             + "\n".join(errors)
@@ -789,4 +776,4 @@ def main():
 
 if __name__ == "__main__":
     main()
-    
+        
