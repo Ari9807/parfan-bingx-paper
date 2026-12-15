@@ -110,7 +110,7 @@ def rsi_wilder(values, period=14):
 
 
 def send_telegram(message):
-    token = os.environ["TELEGRAM_BOT_TOKEN"].strip()
+    token = "".join(os.environ["TELEGRAM_BOT_TOKEN"].split())
     chat_id = os.environ["TELEGRAM_CHAT_ID"].strip()
 
     if not token or not chat_id:
