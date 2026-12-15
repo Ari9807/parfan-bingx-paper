@@ -6,9 +6,14 @@ import urllib.request
 from datetime import datetime, timezone
 
 # PARFAN SIGNALS - BINGX SPOT
+
 SYMBOLS = ["BTC-USDT", "ETH-USDT", "XRP-USDT"]
 INTERVAL = "1h"
 STATE_FILE = "signals_state.json"
+
+# Perfil equilibrado
+COOLDOWN_CANDLES = 3
+COOLDOWN_MS = COOLDOWN_CANDLES * 60 * 60 * 1000
 
 API_URL = "https://open-api.bingx.com/openApi/spot/v2/market/kline"
 
@@ -158,30 +163,36 @@ def main():
         i = len(closes) - 1
         previous = i - 1
 
+        # Tendencia alcista
         bullish = (
             ema8[i] > ema13[i]
             and ema13[i] > ema20[i]
             and closes[i] > ema50[i]
         )
 
+        # Tendencia bajista
         bearish = (
             ema8[i] < ema13[i]
             and ema13[i] < ema20[i]
             and closes[i] < ema50[i]
         )
 
+        # Señal LONG equilibrada
         long_signal = (
             bullish
             and rsi[previous] is not None
             and rsi[i] is not None
-            and rsi[previous] <= 50 < rsi[i]
+            and 52 <= rsi[i] <= 68
+            and rsi[i] > rsi[previous]
         )
 
+        # Señal SHORT equilibrada
         short_signal = (
             bearish
             and rsi[previous] is not None
             and rsi[i] is not None
-            and rsi[previous] >= 50 > rsi[i]
+            and 32 <= rsi[i] <= 48
+            and rsi[i] < rsi[previous]
         )
 
         signal = (
@@ -191,15 +202,30 @@ def main():
         )
 
         if signal is None:
-            print(f"{symbol}: sin señal")
+            print(
+                f"{symbol}: sin señal "
+                f"(RSI: {rsi[i]:.2f})"
+            )
             continue
 
         key = f"{symbol}_{signal}"
         candle_id = str(times[i])
 
-        if state.get(key) == candle_id:
-            print(f"{symbol}: alerta ya enviada")
-            continue
+        # Control de alertas repetidas
+        last_alert = state.get(key)
+
+        if last_alert is not None:
+            try:
+                last_alert_ms = int(last_alert)
+            except (TypeError, ValueError):
+                last_alert_ms = 0
+
+            if int(times[i]) - last_alert_ms < COOLDOWN_MS:
+                print(
+                    f"{symbol}: período de espera activo "
+                    f"para {signal}"
+                )
+                continue
 
         candle_date = datetime.fromtimestamp(
             times[i] / 1000,
@@ -208,6 +234,7 @@ def main():
 
         message = (
             f"PARFAN SIGNALS - {signal}\n"
+            f"Perfil: EQUILIBRADO\n"
             f"Par: {symbol}\n"
             f"Temporalidad: 1H\n"
             f"Precio: {closes[i]:.8g} USDT\n"
@@ -233,4 +260,4 @@ def main():
 
 if __name__ == "__main__":
     main()
-        
+    
