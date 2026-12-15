@@ -1,543 +1,325 @@
-
 import json
 import os
-import struct
-import zlib
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
+from io import BytesIO
 
-# ==================================================
-# PARFAN SIGNALS
-# RSI 5M + 1H | BTC, ETH, XRP
-# Solo análisis y alertas. No ejecuta operaciones.
-# ==================================================
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+from matplotlib.patches import Rectangle
 
+# PARFAN TRADING ENGINE — SOLO ALERTAS, SIN EJECUCION DE ORDENES
 SYMBOLS = ["BTC-USDT", "ETH-USDT", "XRP-USDT"]
-TIMEFRAMES = {
-    "5m": {"interval": "5m", "milliseconds": 5 * 60 * 1000},
-    "1h": {"interval": "1h", "milliseconds": 60 * 60 * 1000},
-}
-
+BASE_URL = "https://open-api.bingx.com"
+KLINES_PATH = "/openApi/swap/v3/quote/klines"
 STATE_FILE = "signals_state.json"
 
 RSI_PERIOD = 14
-OVERSOLD = 20
-OVERBOUGHT = 80
-COOLDOWN_CANDLES = 3
+OVERSOLD = 20.0
+OVERBOUGHT = 80.0
+EMA_FAST = 8
+EMA_SLOW = 13
+EXTREME_LOOKBACK_1M = 30
+EXTREME_PERCENT = 0.20
+RECENT_CROSS_CANDLES = 5
+ATR_PERIOD = 14
+ATR_STOP_MULTIPLIER = 1.5
+TP1_R = 1.5
+TP2_R = 2.0
+LOCAL_TZ = timezone(timedelta(hours=-3))
 
-BINGX_API_URL = (
-    "https://open-api.bingx.com/openApi/spot/v2/market/kline"
-)
 
-BLOCKMETRIC_URL = "https://api.blockmetric.io/v1/liqmap/BTC"
-
-
-# ==================================================
-# BINGX: VELAS CERRADAS
-# ==================================================
-
-def get_candles(symbol, interval):
-    params = urllib.parse.urlencode({
-        "symbol": symbol,
-        "interval": interval,
-        "limit": 250
-    })
-
-    url = f"{BINGX_API_URL}?{params}"
-    request = urllib.request.Request(
-        url,
-        headers={"User-Agent": "ParfanSignals/1.0"}
-    )
-
-    with urllib.request.urlopen(request, timeout=25) as response:
-        result = json.loads(response.read().decode())
-
+def http_json(url):
+    req = urllib.request.Request(url, headers={"User-Agent": "ParfanTradingEngine/1.0"})
+    with urllib.request.urlopen(req, timeout=25) as response:
+        result = json.loads(response.read().decode("utf-8"))
     if result.get("code") != 0:
-        raise RuntimeError(
-            f"BingX error: {result.get('msg', 'Error desconocido')}"
-        )
+        raise RuntimeError(f"BingX {result.get('code')}: {result.get('msg', 'error')}")
+    return result.get("data", [])
 
-    rows = result.get("data", [])
 
+def get_candles(symbol, interval, limit=250):
+    query = urllib.parse.urlencode({"symbol": symbol, "interval": interval, "limit": limit})
+    rows = http_json(f"{BASE_URL}{KLINES_PATH}?{query}")
     if not rows:
-        raise RuntimeError("BingX no devolvió velas")
+        raise RuntimeError(f"Sin velas para {symbol} {interval}")
 
-    rows.sort(key=lambda row: int(row[0]))
-
+    candles = []
     now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+    for row in rows:
+        # Swap v3 suele devolver objetos OHLCV; admite también filas tipo array.
+        if isinstance(row, dict):
+            t = int(row.get("time", row.get("openTime", 0)))
+            o, h, l, c = (float(row[k]) for k in ("open", "high", "low", "close"))
+            v = float(row.get("volume", 0))
+            close_time = t + {"1m": 60000, "5m": 300000, "1h": 3600000}[interval] - 1
+        else:
+            t, o, h, l, c, v = int(row[0]), *map(float, row[1:6])
+            close_time = int(row[6]) if len(row) > 6 else t + {"1m": 60000, "5m": 300000, "1h": 3600000}[interval] - 1
+        if close_time < now_ms:
+            candles.append({"time": t, "open": o, "high": h, "low": l, "close": c, "volume": v})
+    candles.sort(key=lambda x: x["time"])
+    # Deduplicar por timestamp
+    unique = {c["time"]: c for c in candles}
+    candles = list(unique.values())
+    if len(candles) < 60:
+        raise RuntimeError(f"Velas cerradas insuficientes: {symbol} {interval}")
+    return candles
 
-    # Se descarta cualquier vela que todavía no haya cerrado.
-    rows = [
-        row for row in rows
-        if int(row[6]) < now_ms
-    ]
 
-    closes = [float(row[4]) for row in rows]
-    close_times = [int(row[6]) for row in rows]
+def ema(values, period):
+    alpha = 2.0 / (period + 1.0)
+    out = [None] * (period - 1)
+    seed = sum(values[:period]) / period
+    out.append(seed)
+    for value in values[period:]:
+        seed = alpha * value + (1 - alpha) * seed
+        out.append(seed)
+    return out
 
-    if len(closes) < RSI_PERIOD + 2:
-        raise RuntimeError("No hay suficientes velas cerradas")
-
-    return closes, close_times
-
-
-# ==================================================
-# RSI DE WILDER
-# ==================================================
 
 def rsi_wilder(values, period=14):
-    changes = [
-        values[i] - values[i - 1]
-        for i in range(1, len(values))
-    ]
-
-    gains = [max(change, 0) for change in changes]
-    losses = [max(-change, 0) for change in changes]
-
+    changes = [values[i] - values[i - 1] for i in range(1, len(values))]
+    gains = [max(x, 0.0) for x in changes]
+    losses = [max(-x, 0.0) for x in changes]
     avg_gain = sum(gains[:period]) / period
     avg_loss = sum(losses[:period]) / period
+    out = [None] * period
 
-    result = [None] * period
-
-    def calculate_rsi(gain, loss):
+    def val(g, loss):
         if loss == 0:
             return 100.0
-        if gain == 0:
+        if g == 0:
             return 0.0
-        return 100 - 100 / (1 + gain / loss)
+        return 100.0 - 100.0 / (1.0 + g / loss)
 
-    result.append(calculate_rsi(avg_gain, avg_loss))
-
+    out.append(val(avg_gain, avg_loss))
     for i in range(period, len(gains)):
-        avg_gain = (
-            avg_gain * (period - 1) + gains[i]
-        ) / period
-
-        avg_loss = (
-            avg_loss * (period - 1) + losses[i]
-        ) / period
-
-        result.append(calculate_rsi(avg_gain, avg_loss))
-
-    return result
+        avg_gain = (avg_gain * (period - 1) + gains[i]) / period
+        avg_loss = (avg_loss * (period - 1) + losses[i]) / period
+        out.append(val(avg_gain, avg_loss))
+    return out
 
 
-# ==================================================
-# GENERADOR DE GRAFICO RSI PNG
-# ==================================================
+def atr(candles, period=14):
+    trs = []
+    for i, c in enumerate(candles):
+        if i == 0:
+            trs.append(c["high"] - c["low"])
+        else:
+            prev = candles[i - 1]["close"]
+            trs.append(max(c["high"] - c["low"], abs(c["high"] - prev), abs(c["low"] - prev)))
+    if len(trs) < period:
+        return None
+    value = sum(trs[:period]) / period
+    for tr in trs[period:]:
+        value = (value * (period - 1) + tr) / period
+    return value
 
-def make_rsi_chart(values):
-    width = 900
-    height = 420
-    pixels = bytearray([255, 255, 255] * width * height)
 
-    def pixel(x, y, color):
-        if 0 <= x < width and 0 <= y < height:
-            pos = (y * width + x) * 3
-            pixels[pos:pos + 3] = bytes(color)
+def detect_extreme_cross(candles):
+    closes = [c["close"] for c in candles]
+    fast = ema(closes, EMA_FAST)
+    slow = ema(closes, EMA_SLOW)
+    start = max(1, len(candles) - RECENT_CROSS_CANDLES)
+    recent = candles[-EXTREME_LOOKBACK_1M:]
+    range_low = min(c["low"] for c in recent)
+    range_high = max(c["high"] for c in recent)
+    span = range_high - range_low
+    if span <= 0:
+        return None
 
-    def line(x1, y1, x2, y2, color):
-        dx = abs(x2 - x1)
-        dy = abs(y2 - y1)
-        steps = max(dx, dy, 1)
-
-        for step in range(steps + 1):
-            x = round(x1 + (x2 - x1) * step / steps)
-            y = round(y1 + (y2 - y1) * step / steps)
-
-            for ox in range(-1, 2):
-                for oy in range(-1, 2):
-                    pixel(x + ox, y + oy, color)
-
-    left, right = 65, 860
-    top, bottom = 35, 365
-
-    def y_position(value):
-        return round(bottom - value / 100 * (bottom - top))
-
-    # Niveles 20, 50 y 80.
-    for level, color in [
-        (20, (220, 60, 60)),
-        (50, (150, 150, 150)),
-        (80, (30, 160, 90))
-    ]:
-        y = y_position(level)
-        line(left, y, right, y, color)
-
-    line(left, top, left, bottom, (80, 80, 80))
-    line(left, bottom, right, bottom, (80, 80, 80))
-
-    recent = values[-80:]
-    points = []
-
-    for index, value in enumerate(recent):
-        if value is None:
+    for i in range(len(candles) - 1, start - 1, -1):
+        if fast[i - 1] is None or slow[i - 1] is None:
             continue
-
-        x = round(
-            left + index * (right - left) /
-            max(len(recent) - 1, 1)
-        )
-
-        points.append((x, y_position(value)))
-
-    for index in range(1, len(points)):
-        line(
-            points[index - 1][0],
-            points[index - 1][1],
-            points[index][0],
-            points[index][1],
-            (25, 160, 210)
-        )
-
-    if points:
-        x, y = points[-1]
-
-        for radius in range(7):
-            for dx in range(-radius, radius + 1):
-                for dy in range(-radius, radius + 1):
-                    if dx * dx + dy * dy <= radius * radius:
-                        pixel(x + dx, y + dy, (220, 50, 50))
-
-    raw = b"".join(
-        b"\x00" + bytes(
-            pixels[y * width * 3:(y + 1) * width * 3]
-        )
-        for y in range(height)
-    )
-
-    def png_chunk(kind, data):
-        return (
-            struct.pack(">I", len(data))
-            + kind + data
-            + struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff)
-        )
-
-    return (
-        b"\x89PNG\r\n\x1a\n"
-        + png_chunk(
-            b"IHDR",
-            struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
-        )
-        + png_chunk(b"IDAT", zlib.compress(raw))
-        + png_chunk(b"IEND", b"")
-    )
+        bullish = fast[i - 1] <= slow[i - 1] and fast[i] > slow[i]
+        bearish = fast[i - 1] >= slow[i - 1] and fast[i] < slow[i]
+        close = candles[i]["close"]
+        position = (close - range_low) / span
+        if bullish and position <= EXTREME_PERCENT:
+            return {"side": "LONG", "index": i, "fast": fast[i], "slow": slow[i],
+                    "range_low": range_low, "range_high": range_high, "position": position}
+        if bearish and position >= 1.0 - EXTREME_PERCENT:
+            return {"side": "SHORT", "index": i, "fast": fast[i], "slow": slow[i],
+                    "range_low": range_low, "range_high": range_high, "position": position}
+    return None
 
 
-# ==================================================
-# TELEGRAM: ENVIO DE MENSAJES
-# ==================================================
+def make_signal_chart(symbol, side, candles, entry, sl, tp1, tp2, rsi1h, rsi5m, cross):
+    view = candles[-70:]
+    fig = plt.figure(figsize=(12, 8), facecolor="#101418")
+    ax = fig.add_axes([0.08, 0.25, 0.88, 0.65], facecolor="#101418")
+    axv = fig.add_axes([0.08, 0.10, 0.88, 0.11], facecolor="#101418", sharex=ax)
 
-def send_telegram_message(message):
+    closes = [c["close"] for c in view]
+    e8, e13 = ema([c["close"] for c in candles], 8), ema([c["close"] for c in candles], 13)
+    offset = len(candles) - len(view)
+    for i, c in enumerate(view):
+        color = "#20c878" if c["close"] >= c["open"] else "#ef5350"
+        ax.vlines(i, c["low"], c["high"], color=color, linewidth=1.2)
+        bottom = min(c["open"], c["close"])
+        height = max(abs(c["close"] - c["open"]), entry * 0.00002)
+        ax.add_patch(Rectangle((i - 0.30, bottom), 0.60, height, color=color, alpha=0.9))
+        axv.bar(i, c["volume"], color=color, width=0.65, alpha=0.65)
+    ax.plot(range(len(view)), e8[offset:], color="#f4c542", linewidth=1.3, label="EMA 8")
+    ax.plot(range(len(view)), e13[offset:], color="#55b8ff", linewidth=1.3, label="EMA 13")
+    levels = [(entry, "#ffffff", "ENTRADA"), (sl, "#ef5350", "STOP"), (tp1, "#20c878", "TP1"), (tp2, "#20c878", "TP2")]
+    for price, color, label in levels:
+        ax.axhline(price, color=color, linestyle="--", linewidth=1.0, alpha=0.9)
+        ax.text(len(view) - 1, price, f" {label} {price:.6g}", color=color, fontsize=8, va="bottom")
+    ax.set_title(f"PARFAN TRADING ENGINE  |  {symbol}  |  {side}", color="white", fontsize=16, weight="bold", pad=14)
+    ax.text(0.01, 0.97, f"RSI 1H: {rsi1h:.1f}   RSI 5M: {rsi5m:.1f}   EMA 8/13 confirmadas en extremo",
+            transform=ax.transAxes, color="#cbd5e1", fontsize=9, va="top")
+    ax.tick_params(colors="#cbd5e1")
+    axv.tick_params(colors="#cbd5e1")
+    for axis in (ax, axv):
+        for spine in axis.spines.values():
+            spine.set_color("#475569")
+        axis.grid(True, color="#334155", alpha=0.35)
+    ax.legend(loc="upper left", facecolor="#101418", labelcolor="white", fontsize=8)
+    buf = BytesIO()
+    fig.savefig(buf, format="png", dpi=130, facecolor=fig.get_facecolor())
+    plt.close(fig)
+    return buf.getvalue()
+
+
+def telegram_photo(caption, image_bytes):
     token = os.environ["TELEGRAM_BOT_TOKEN"].strip()
     chat_id = os.environ["TELEGRAM_CHAT_ID"].strip()
-
-    data = urllib.parse.urlencode({
-        "chat_id": chat_id,
-        "text": message
-    }).encode()
-
-    request = urllib.request.Request(
-        f"https://api.telegram.org/bot{token}/sendMessage",
-        data=data
-    )
-
-    with urllib.request.urlopen(request, timeout=30) as response:
-        result = json.loads(response.read().decode())
-
-    if not result.get("ok"):
-        raise RuntimeError("Telegram no pudo enviar el mensaje")
-
-
-# ==================================================
-# TELEGRAM: ENVIO DE GRAFICOS
-# ==================================================
-
-def send_telegram_photo(message, photo):
-    token = os.environ["TELEGRAM_BOT_TOKEN"].strip()
-    chat_id = os.environ["TELEGRAM_CHAT_ID"].strip()
-
-    boundary = "----ParfanSignalsBoundary"
-
+    boundary = "----ParfanBoundary2026"
     body = bytearray()
-
-    for name, value in {
-        "chat_id": chat_id,
-        "caption": message
-    }.items():
-        body.extend(f"--{boundary}\r\n".encode())
-        body.extend(
-            f'Content-Disposition: form-data; name="{name}"\r\n\r\n'.encode()
-        )
-        body.extend(value.encode())
-        body.extend(b"\r\n")
-
-    body.extend(f"--{boundary}\r\n".encode())
-    body.extend(
-        b'Content-Disposition: form-data; name="photo"; '
-        b'filename="parfan_rsi.png"\r\n'
-    )
-    body.extend(b"Content-Type: image/png\r\n\r\n")
-    body.extend(photo)
-    body.extend(b"\r\n")
-    body.extend(f"--{boundary}--\r\n".encode())
-
-    request = urllib.request.Request(
+    for name, value in (("chat_id", chat_id), ("caption", caption)):
+        body.extend(f"--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n".encode())
+    body.extend(f"--{boundary}\r\nContent-Disposition: form-data; name=\"photo\"; filename=\"parfan_signal.png\"\r\nContent-Type: image/png\r\n\r\n".encode())
+    body.extend(image_bytes)
+    body.extend(f"\r\n--{boundary}--\r\n".encode())
+    req = urllib.request.Request(
         f"https://api.telegram.org/bot{token}/sendPhoto",
         data=bytes(body),
-        headers={
-            "Content-Type": f"multipart/form-data; boundary={boundary}"
-        }
+        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"}
     )
-
-    with urllib.request.urlopen(request, timeout=40) as response:
+    with urllib.request.urlopen(req, timeout=40) as response:
         result = json.loads(response.read().decode())
-
     if not result.get("ok"):
-        raise RuntimeError("Telegram no pudo enviar el gráfico")
+        raise RuntimeError(f"Telegram sendPhoto: {result}")
 
 
-# ==================================================
-# BLOCKMETRIC: MAPA DE LIQUIDACIONES BTC
-# ==================================================
-
-def get_btc_liquidation_zones():
-    api_key = os.getenv("BLOCKMETRIC_API_KEY", "").strip()
-
-    if not api_key:
-        raise RuntimeError("Falta BLOCKMETRIC_API_KEY")
-
-    request = urllib.request.Request(
-        BLOCKMETRIC_URL,
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "User-Agent": "ParfanSignals/1.0"
-        }
-    )
-
-    with urllib.request.urlopen(request, timeout=30) as response:
+def telegram_message(message):
+    token = os.environ["TELEGRAM_BOT_TOKEN"].strip()
+    chat_id = os.environ["TELEGRAM_CHAT_ID"].strip()
+    data = urllib.parse.urlencode({"chat_id": chat_id, "text": message}).encode()
+    req = urllib.request.Request(f"https://api.telegram.org/bot{token}/sendMessage", data=data)
+    with urllib.request.urlopen(req, timeout=30) as response:
         result = json.loads(response.read().decode())
+    if not result.get("ok"):
+        raise RuntimeError(f"Telegram sendMessage: {result}")
 
-    data = result.get("data", {})
-    buckets = data.get("buckets", [])
-    mark = data.get("mark")
 
-    if not buckets or mark is None:
-        raise RuntimeError("Blockmetric devolvió datos incompletos")
+def load_state():
+    try:
+        with open(STATE_FILE, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return {}
 
-    mark = float(mark)
 
-    # Zonas estimadas por debajo y por encima del precio de referencia.
-    long_zones = []
-    short_zones = []
+def save_state(state):
+    with open(STATE_FILE, "w", encoding="utf-8") as f:
+        json.dump(state, f, indent=2)
 
-    for bucket in buckets:
-        price = float(bucket.get("px", 0))
-        long_usd = float(bucket.get("longUsd", 0))
-        short_usd = float(bucket.get("shortUsd", 0))
 
-        if price <= 0:
-            continue
+def process_symbol(symbol, state):
+    h1 = get_candles(symbol, "1h", 180)
+    m5 = get_candles(symbol, "5m", 180)
+    m1 = get_candles(symbol, "1m", 180)
 
-        if price < mark and long_usd > 0:
-            long_zones.append((price, long_usd))
+    rsi1 = rsi_wilder([c["close"] for c in h1], RSI_PERIOD)[-1]
+    rsi5_series = rsi_wilder([c["close"] for c in m5], RSI_PERIOD)
+    rsi5 = rsi5_series[-1]
+    if rsi1 is None or rsi5 is None:
+        return
 
-        if price > mark and short_usd > 0:
-            short_zones.append((price, short_usd))
+    # El aviso inicial se emite una vez por episodio de extremo 1H.
+    if rsi1 <= OVERSOLD:
+        side = "LONG"
+        setup_key = f"{symbol}_LONG"
+    elif rsi1 >= OVERBOUGHT:
+        side = "SHORT"
+        setup_key = f"{symbol}_SHORT"
+    else:
+        state.pop(f"{symbol}_LONG", None)
+        state.pop(f"{symbol}_SHORT", None)
+        return
 
-    long_zones.sort(key=lambda item: item[1], reverse=True)
-    short_zones.sort(key=lambda item: item[1], reverse=True)
-
-    def format_zones(zones):
-        if not zones:
-            return "Sin zonas disponibles"
-
-        return "\n".join(
-            f"• ${price:,.2f} | ${amount:,.0f}"
-            for price, amount in zones[:3]
+    setup_id = str(h1[-1]["time"])
+    if state.get(setup_key) != setup_id:
+        label = "SOBREVENTA" if side == "LONG" else "SOBRECOMPRA"
+        telegram_message(
+            f"PARFAN | AVISO 1H\n{symbol}\n{label} RSI 14: {rsi1:.2f}\n"
+            f"Precio: {h1[-1]['close']:.8g} USDT\n"
+            "Esperando confirmación RSI 5M y cruce EMA 8/13 en 1M."
         )
+        state[setup_key] = setup_id
 
-    attribution = result.get("meta", {}).get("attribution", {})
-    attribution_text = ""
+    # La confirmación 5M debe estar en el mismo extremo.
+    if side == "LONG" and rsi5 > OVERSOLD:
+        return
+    if side == "SHORT" and rsi5 < OVERBOUGHT:
+        return
 
-    if isinstance(attribution, dict):
-        attribution_text = attribution.get("text", "")
+    cross = detect_extreme_cross(m1)
+    if not cross or cross["side"] != side:
+        return
 
-    message = (
-        "MAPA DE LIQUIDACIONES BTC\n"
-        f"Precio de referencia: ${mark:,.2f}\n\n"
-        "POSIBLES LIQUIDACIONES LONG (debajo):\n"
-        f"{format_zones(long_zones)}\n\n"
-        "POSIBLES LIQUIDACIONES SHORT (encima):\n"
-        f"{format_zones(short_zones)}\n\n"
-        "Fuente: Blockmetric. Cobertura limitada a las posiciones "
-        "rastreadas por su fuente; no representa todo el mercado."
+    # No repetir una señal para el mismo cruce de 1M.
+    cross_time = str(m1[cross["index"]]["time"])
+    signal_key = f"{symbol}_{side}_entry"
+    if state.get(signal_key) == cross_time:
+        return
+
+    entry = m1[-1]["close"]
+    current_atr = atr(m1, ATR_PERIOD)
+    if current_atr is None or current_atr <= 0:
+        return
+
+    risk = current_atr * ATR_STOP_MULTIPLIER
+    if side == "LONG":
+        sl, tp1, tp2 = entry - risk, entry + risk * TP1_R, entry + risk * TP2_R
+    else:
+        sl, tp1, tp2 = entry + risk, entry - risk * TP1_R, entry - risk * TP2_R
+
+    chart = make_signal_chart(symbol, side, m1, entry, sl, tp1, tp2, rsi1, rsi5, cross)
+    local_time = datetime.now(LOCAL_TZ).strftime("%d/%m/%Y %H:%M ART")
+    caption = (
+        f"PARFAN | ENTRADA {side}\n{symbol} PERPETUAL FUTURES\n"
+        f"Entrada: {entry:.8g}\nSL: {sl:.8g}\nTP1: {tp1:.8g} | TP2: {tp2:.8g}\n"
+        f"RSI 1H: {rsi1:.1f} | RSI 5M: {rsi5:.1f}\n"
+        f"EMA 8/13 1M en extremo | {local_time}\n"
+        "Solo señal informativa. No se ejecutan órdenes."
     )
+    telegram_photo(caption, chart)
+    state[signal_key] = cross_time
+    print(f"SEÑAL {side} enviada: {symbol} @ {entry}")
 
-    if attribution_text:
-        message += f"\n{attribution_text}"
-
-    return message
-
-
-# ==================================================
-# PROGRAMA PRINCIPAL
-# ==================================================
 
 def main():
-    if not os.getenv("TELEGRAM_BOT_TOKEN"):
-        raise RuntimeError("Falta TELEGRAM_BOT_TOKEN")
-
-    if not os.getenv("TELEGRAM_CHAT_ID"):
-        raise RuntimeError("Falta TELEGRAM_CHAT_ID")
-
-    try:
-        with open(STATE_FILE, "r", encoding="utf-8") as file:
-            state = json.load(file)
-    except FileNotFoundError:
-        state = {}
-
-    rsi_report = []
+    for required in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"):
+        if not os.getenv(required):
+            raise RuntimeError(f"Falta el secreto {required}")
+    state = load_state()
     errors = []
-
-    # Analiza los tres pares en ambas temporalidades.
     for symbol in SYMBOLS:
-        for timeframe, config in TIMEFRAMES.items():
-            print(f"Analizando {symbol} en {timeframe}...")
-
-            try:
-                closes, times = get_candles(
-                    symbol,
-                    config["interval"]
-                )
-
-                rsi = rsi_wilder(closes, RSI_PERIOD)
-
-                current_rsi = rsi[-1]
-                previous_rsi = rsi[-2]
-
-                if current_rsi is None or previous_rsi is None:
-                    raise RuntimeError("RSI insuficiente")
-
-                rsi_report.append(
-                    f"{symbol} {timeframe}: {current_rsi:.2f}"
-                )
-
-                print(
-                    f"{symbol} {timeframe}: RSI {current_rsi:.2f}"
-                )
-
-                # Detecta cruces en vela cerrada.
-                alert_type = None
-
-                if previous_rsi > OVERSOLD and current_rsi <= OVERSOLD:
-                    alert_type = "SOBREVENTA"
-
-                elif previous_rsi < OVERBOUGHT and current_rsi >= OVERBOUGHT:
-                    alert_type = "SOBRECOMPRA"
-
-                if alert_type is None:
-                    continue
-
-                # Cada par, temporalidad y tipo tiene su propio cooldown.
-                key = f"{symbol}_{timeframe}_{alert_type}"
-                candle_id = str(times[-1])
-
-                last_alert = state.get(key)
-
-                if last_alert is not None:
-                    try:
-                        last_alert_ms = int(last_alert)
-                    except (TypeError, ValueError):
-                        last_alert_ms = 0
-
-                    cooldown_ms = (
-                        COOLDOWN_CANDLES * config["milliseconds"]
-                    )
-
-                    if times[-1] - last_alert_ms < cooldown_ms:
-                        print(f"{key}: cooldown activo")
-                        continue
-
-                candle_date = datetime.fromtimestamp(
-                    times[-1] / 1000,
-                    tz=timezone.utc
-                ).strftime("%Y-%m-%d %H:%M UTC")
-
-                level = (
-                    OVERSOLD
-                    if alert_type == "SOBREVENTA"
-                    else OVERBOUGHT
-                )
-
-                message = (
-                    f"PARFAN SIGNALS - {alert_type}\n"
-                    f"Par: {symbol}\n"
-                    f"Temporalidad: {timeframe}\n"
-                    f"RSI 14: {current_rsi:.2f}\n"
-                    f"Nivel alcanzado: {level}\n"
-                    f"Precio: {closes[-1]:.8g} USDT\n"
-                    f"Vela cerrada: {candle_date}\n"
-                    "Indicador técnico. No es una orden automática."
-                )
-
-                chart = make_rsi_chart(rsi)
-                send_telegram_photo(message, chart)
-
-                state[key] = candle_id
-
-                print(
-                    f"Alerta enviada: {key} "
-                    f"RSI {current_rsi:.2f}"
-                )
-
-            except Exception as error:
-                error_message = f"{symbol} {timeframe}: {error}"
-                errors.append(error_message)
-                print(f"ERROR: {error_message}")
-
-    # Guarda el estado de alertas.
-    with open(STATE_FILE, "w", encoding="utf-8") as file:
-        json.dump(state, file, indent=2)
-
-    # Informe horario: se envía una sola vez por hora.
-    now = datetime.now(timezone.utc)
-    current_hour = now.strftime("%Y-%m-%d-%H")
-
-    if state.get("last_hourly_report") != current_hour:
-        report = (
-            "PARFAN SIGNALS - INFORME RSI\n\n"
-            + "\n".join(rsi_report)
-        )
-
-        if errors:
-            report += "\n\nERRORES:\n" + "\n".join(errors)
-
         try:
-            send_telegram_message(report)
-            state["last_hourly_report"] = current_hour
-        except Exception as error:
-            print(f"Error enviando informe RSI: {error}")
-
-        # El mapa se consulta una vez por informe horario.
-        try:
-            liquidation_message = get_btc_liquidation_zones()
-            send_telegram_message(liquidation_message)
-        except Exception as error:
-            print(f"Error Blockmetric: {error}")
-            try:
-                send_telegram_message(
-                    "MAPA BTC: no se pudo consultar Blockmetric.\n"
-                    f"Detalle: {error}"
-                )
-            except Exception:
-                pass
-
-        with open(STATE_FILE, "w", encoding="utf-8") as file:
-            json.dump(state, file, indent=2)
-
-    print("Análisis finalizado.")
+            print(f"Analizando {symbol}...")
+            process_symbol(symbol, state)
+        except Exception as exc:
+            errors.append(f"{symbol}: {exc}")
+            print(f"ERROR {symbol}: {exc}")
+    save_state(state)
+    if errors:
+        telegram_message("PARFAN | ERRORES DE ANALISIS\n" + "\n".join(errors))
 
 
 if __name__ == "__main__":
