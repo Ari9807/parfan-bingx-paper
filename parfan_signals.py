@@ -57,8 +57,8 @@ def rsi_wilder(values, period=14):
     return result
 
 def send_telegram(message):
-    token = os.environ["TELEGRAM_BOT_TOKEN"]
-    chat_id = os.environ["TELEGRAM_CHAT_ID"]
+    token = os.environ["TELEGRAM_BOT_TOKEN"].strip()
+chat_id = os.environ["TELEGRAM_CHAT_ID"].strip()
 
     url = f"https://api.telegram.org/bot{token}/sendMessage"
     data = urllib.parse.urlencode({
