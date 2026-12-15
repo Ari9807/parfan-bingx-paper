@@ -1,5 +1,10 @@
 {
-    "saldo": 100.0,
-    "posicion": null,
-    "ultima_vela": 1793044799999
+    "saldo": 83.33333333333331,
+    "posicion": {
+        "entrada": 80150.55,
+        "cantidad": 0.0002079420124586379,
+        "stop": 77746.0335,
+        "objetivo": 84959.58300000001
+    },
+    "ultima_vela": 1793059199999
 }
