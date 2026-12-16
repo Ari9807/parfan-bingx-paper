@@ -544,9 +544,80 @@ def process_symbol(symbol, state):
         else:
             return
 
+        
         h1_close = candle_close_ms(h1[-1], "1h")
         telegram_message(
             f"PARFAN | FILTRO 1/2 - {side}\n{symbol}\n"
             f"RSI 1H: {rsi1h:.2f}\n"
             "Filtro 1H activado. Esperando confirmación RSI 5M."
+        )
+        state[key] = {
+            "stage": 1, "side": side, "h1_close_ms": h1_close,
+            "last_m5_checked_ms": h1_close, "threshold_5m": threshold,
+            "direction": direction, "rsi1h": rsi1h,
+        }
+        print(f"{symbol}: filtro 1H {side} activado.")
+        return
+
+    # Etapa 2: RSI 5M confirma.
+    if stage == 1:
+        m5 = get_candles(symbol, "5m", 250)
+        values = rsi_series([c["close"] for c in m5])
+        hit_candle, hit_rsi = find_new_threshold(
+            m5, values, "5m", seq["h1_close_ms"],
+            seq.get("last_m5_checked_ms", 0),
+            seq["threshold_5m"], seq["side"]
+        )
+        seq["last_m5_checked_ms"] = max(
+            seq.get("last_m5_checked_ms", 0), candle_close_ms(m5[-1], "5m")
+        )
+        if hit_candle is not None:
+            send_signal(symbol, seq["side"], m5, seq["rsi1h"], hit_rsi)
+            state[key] = {
+                "stage": 2, "side": seq["side"],
+                "signal_time_ms": candle_close_ms(hit_candle, "5m")
+            }
+            print(f"{symbol}: señal {seq['side']} enviada tras confirmación 5M.")
+        else:
+            state[key] = seq
+
+
+def main():
+    for required in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"):
+        if not os.getenv(required):
+            raise RuntimeError(f"Falta el secreto {required}")
+
+    state = load_state()
+
+    if not state.get("demo_btc_sent"):
+        try:
+            send_demo_example()
+            state["demo_btc_sent"] = True
+            save_state(state)
+        except Exception as error:
+            print(f"ERROR DEMO BTC-USDT: {error}")
+
+    if not state.get("telegram_test_sent"):
+        telegram_message(
+            "PARFAN TRADING ENGINE\nConexión con Telegram funcionando correctamente."
+        )
+        state["telegram_test_sent"] = True
+        save_state(state)
+
+    errors = []
+    for symbol in SYMBOLS:
+        try:
+            print(f"Analizando {symbol}...")
+            process_symbol(symbol, state)
+        except Exception as error:
+            errors.append(f"{symbol}: {error}")
+            print(f"ERROR {symbol}: {error}")
+
+    save_state(state)
+    if errors:
+        telegram_message("PARFAN | ERRORES DE ANÁLISIS\n" + "\n".join(errors))
+
+
+if __name__ == "__main__":
+    main()
     
