@@ -51,44 +51,88 @@ VOLUME_LOOKBACK = 20
 
 LOCAL_TZ = timezone(timedelta(hours=-3))
 INTERVAL_MS = {"1m": 60_000, "5m": 300_000, "1h": 3_600_000}
-
 LAST_REQUEST_TIME = 0.0
-REQUEST_INTERVAL_SECONDS = 2.0
+REQUEST_INTERVAL_SECONDS = 5.0
+MAX_REQUEST_ATTEMPTS = 4
+
+
+
 
 
 def http_json(url):
     global LAST_REQUEST_TIME
-    for attempt in range(4):
-        wait = REQUEST_INTERVAL_SECONDS - (time.monotonic() - LAST_REQUEST_TIME)
+
+    for attempt in range(MAX_REQUEST_ATTEMPTS):
+        wait = REQUEST_INTERVAL_SECONDS - (
+            time.monotonic() - LAST_REQUEST_TIME
+        )
+
         if wait > 0:
             time.sleep(wait)
+
         request = urllib.request.Request(
-            url, headers={"User-Agent": "ParfanTradingEngine/2.0"}
+            url,
+            headers={"User-Agent": "ParfanTradingEngine/2.0"}
         )
+
+        retry_after = None
+
         try:
             with urllib.request.urlopen(request, timeout=25) as response:
                 raw = response.read().decode("utf-8")
+
             LAST_REQUEST_TIME = time.monotonic()
             result = json.loads(raw)
+
             if result.get("code") == 0:
                 return result.get("data", [])
-            error_text = f"BingX {result.get('code')}: {result.get('msg', 'error')}"
-            if str(result.get("code")) != "100410" or attempt == 3:
+
+            error_text = (
+                f"BingX {result.get('code')}: "
+                f"{result.get('msg', 'Error desconocido')}"
+            )
+
+            if str(result.get("code")) != "100410":
                 raise RuntimeError(error_text)
+
         except urllib.error.HTTPError as error:
             LAST_REQUEST_TIME = time.monotonic()
-            if error.code not in (429, 418) or attempt == 3:
+            retry_after = error.headers.get("Retry-After")
+
+            if error.code not in (418, 429):
                 raise
-            error_text = f"HTTP {error.code}: límite de solicitudes BingX"
-        except urllib.error.URLError:
+
+            error_text = (
+                f"HTTP {error.code}: límite de solicitudes BingX"
+            )
+
+        except (urllib.error.URLError, TimeoutError) as error:
             LAST_REQUEST_TIME = time.monotonic()
-            if attempt == 3:
-                raise
-            error_text = "Error de conexión con BingX"
-        delay = 5 * (2 ** attempt)
-        print(f"{error_text}. Reintento {attempt + 1}/3 en {delay}s.")
+            error_text = f"Error de conexión con BingX: {error}"
+
+        if attempt == MAX_REQUEST_ATTEMPTS - 1:
+            raise RuntimeError(
+                f"{error_text}. Se agotaron los reintentos."
+            )
+
+        delay = 20 * (2 ** attempt)
+
+        if retry_after:
+            try:
+                delay = max(delay, int(retry_after))
+            except (ValueError, TypeError):
+                pass
+
+        print(
+            f"{error_text}. Reintento "
+            f"{attempt + 1}/{MAX_REQUEST_ATTEMPTS - 1} "
+            f"en {delay}s."
+        )
+
         time.sleep(delay)
+
     raise RuntimeError("BingX: se agotaron los reintentos")
+        
 
 
 def get_candles(symbol, interval, limit=250):
