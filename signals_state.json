@@ -1,5 +1,14 @@
 {
   "last_hourly_report": "2026-12-15-21",
   "telegram_test_sent": true,
-  "demo_btc_sent": true
+  "demo_btc_sent": true,
+  "ETH-USDT_sequence": {
+    "stage": 1,
+    "side": "LONG",
+    "h1_close_ms": 1797436800000,
+    "last_m5_checked_ms": 1797436800000,
+    "threshold_5m": 25.0,
+    "direction": "below",
+    "rsi1h": 23.905864395038876
+  }
 }
