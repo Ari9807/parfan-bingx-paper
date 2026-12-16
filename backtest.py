@@ -4,9 +4,15 @@ import io
 import time
 import zipfile
 import urllib.request
+import urllib.error
+
 from datetime import datetime, timedelta, timezone
 
-BASE_URL = "https://data.binance.vision/data/futures/um/daily/klines"
+# CONFIGURACIÓN
+BASE_URL = (
+    "https://data.binance.vision/data/futures/um/daily/klines"
+)
+
 SYMBOL = "BTCUSDT"
 INTERVAL = "5m"
 DAYS = 90
@@ -17,6 +23,7 @@ OUTPUT_FILE = "btc_usdt_5m_90d.csv"
 
 def download_day(day):
     date_str = day.strftime("%Y-%m-%d")
+
     filename = f"{SYMBOL}-{INTERVAL}-{date_str}.zip"
 
     url = (
@@ -25,23 +32,50 @@ def download_day(day):
 
     request = urllib.request.Request(
         url,
-        headers={"User-Agent": "ParfanTradingEngine/1.0"}
+        headers={
+            "User-Agent": "ParfanTradingEngine/1.0"
+        }
     )
 
-    with urllib.request.urlopen(request, timeout=60) as response:
-        zip_data = response.read()
+    try:
+        with urllib.request.urlopen(
+            request,
+            timeout=60
+        ) as response:
+            zip_data = response.read()
+
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            raise RuntimeError(
+                f"No existe el archivo histórico de Binance "
+                f"para {date_str}. "
+                f"URL: {url}"
+            )
+
+        raise RuntimeError(
+            f"Error HTTP {error.code} al descargar {date_str}"
+        )
 
     candles = []
 
-    with zipfile.ZipFile(io.BytesIO(zip_data)) as archive:
+    with zipfile.ZipFile(
+        io.BytesIO(zip_data)
+    ) as archive:
+
         csv_name = archive.namelist()[0]
 
         with archive.open(csv_name) as file:
+
             reader = csv.reader(
-                io.TextIOWrapper(file, encoding="utf-8")
+                io.TextIOWrapper(
+                    file,
+                    encoding="utf-8"
+                )
             )
 
             for row in reader:
+
+                # Ignorar encabezados y filas inválidas.
                 if not row or not row[0].isdigit():
                     continue
 
@@ -58,13 +92,18 @@ def download_day(day):
 
 
 def main():
+
     today = datetime.now(timezone.utc).date()
 
-    # Se utilizan 90 días completos, hasta ayer UTC.
-    end_date = today - timedelta(days=1)
-    start_date = today - timedelta(days=DAYS)
+    # Dejar tres días de margen para que Binance
+    # publique los archivos históricos completos.
+    end_date = today - timedelta(days=3)
+
+    # Descargar exactamente 90 días calendario.
+    start_date = end_date - timedelta(days=DAYS - 1)
 
     candles = {}
+
     current_date = start_date
     requests_count = 0
 
@@ -72,24 +111,31 @@ def main():
     print("Fuente: Binance USD-M Futures")
     print("Contrato: BTCUSDT Perpetual")
     print("Temporalidad:", INTERVAL)
+    print("Período:", DAYS, "días")
     print("Desde:", start_date)
     print("Hasta:", end_date)
 
+    # DESCARGA DIARIA
     while current_date <= end_date:
+
         batch = download_day(current_date)
+
         requests_count += 1
 
         for candle in batch:
             candles[candle["time"]] = candle
 
         print(
-            f"{current_date}: {len(batch)} velas | "
+            f"{current_date}: "
+            f"{len(batch)} velas recibidas | "
             f"{len(candles)} acumuladas"
         )
 
         current_date += timedelta(days=1)
+
         time.sleep(0.15)
 
+    # VERIFICAR HISTORIAL
     start_ms = int(
         datetime.combine(
             start_date,
@@ -106,51 +152,83 @@ def main():
         ).timestamp() * 1000
     )
 
-    expected = range(start_ms, end_ms, CANDLE_MS)
-    missing = [t for t in expected if t not in candles]
+    expected = range(
+        start_ms,
+        end_ms,
+        CANDLE_MS
+    )
+
+    missing = [
+        timestamp
+        for timestamp in expected
+        if timestamp not in candles
+    ]
 
     if missing:
+
         examples = [
             datetime.fromtimestamp(
-                t / 1000, timezone.utc
+                timestamp / 1000,
+                timezone.utc
             ).isoformat()
-            for t in missing[:10]
+            for timestamp in missing[:10]
         ]
 
         raise RuntimeError(
-            f"Historial incompleto: faltan {len(missing)} velas. "
-            f"Ejemplos: {examples}"
+            f"Historial incompleto: "
+            f"faltan {len(missing)} velas. "
+            f"Ejemplos: {examples}. "
+            f"No se generó un CSV válido."
         )
 
-    ordered = [candles[t] for t in sorted(candles)]
+    # ORDENAR VELAS
+    ordered = [
+        candles[timestamp]
+        for timestamp in sorted(candles)
+    ]
 
+    # GENERAR CSV
     with open(
-        OUTPUT_FILE, "w", newline="", encoding="utf-8"
+        OUTPUT_FILE,
+        "w",
+        newline="",
+        encoding="utf-8"
     ) as file:
+
         writer = csv.DictWriter(
             file,
             fieldnames=[
-                "time", "open", "high",
-                "low", "close", "volume"
+                "time",
+                "open",
+                "high",
+                "low",
+                "close",
+                "volume"
             ]
         )
 
         writer.writeheader()
 
         for candle in ordered:
+
             row = candle.copy()
+
             row["time"] = datetime.fromtimestamp(
                 candle["time"] / 1000,
                 timezone.utc
             ).isoformat()
+
             writer.writerow(row)
 
+    # RESULTADO FINAL
     print("\nDESCARGA COMPLETADA")
+    print("-------------------------")
     print("Velas guardadas:", len(ordered))
-    print("Velas esperadas:", len(ordered) + len(missing))
+    print("Velas esperadas:", len(expected))
     print("Velas faltantes:", len(missing))
     print("Días descargados:", requests_count)
     print("Archivo:", OUTPUT_FILE)
+    print("-------------------------")
 
 
 if __name__ == "__main__":
