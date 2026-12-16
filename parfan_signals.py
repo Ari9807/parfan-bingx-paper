@@ -177,6 +177,50 @@ def atr_series(candles, period=ATR_PERIOD):
     return ema_series(trs, period)
 
 
+
+def dmi_adx(candles, period=14):
+    """Calcula +DI, -DI y ADX con suavizado de Wilder."""
+    if len(candles) < period * 2 + 2:
+        raise RuntimeError("Velas insuficientes para ADX/DMI")
+    tr_values, plus_values, minus_values = [], [], []
+    for i in range(1, len(candles)):
+        cur, prev = candles[i], candles[i - 1]
+        up = cur["high"] - prev["high"]
+        down = prev["low"] - cur["low"]
+        plus_values.append(up if up > down and up > 0 else 0.0)
+        minus_values.append(down if down > up and down > 0 else 0.0)
+        tr_values.append(max(cur["high"] - cur["low"],
+                             abs(cur["high"] - prev["close"]),
+                             abs(cur["low"] - prev["close"])))
+    tr_s = sum(tr_values[:period])
+    plus_s = sum(plus_values[:period])
+    minus_s = sum(minus_values[:period])
+    dx_rows = []
+    for i in range(period, len(tr_values)):
+        if i > period:
+            tr_s += tr_values[i] - tr_s / period
+            plus_s += plus_values[i] - plus_s / period
+            minus_s += minus_values[i] - minus_s / period
+        plus_di = 100 * plus_s / tr_s if tr_s else 0.0
+        minus_di = 100 * minus_s / tr_s if tr_s else 0.0
+        denom = plus_di + minus_di
+        dx = 100 * abs(plus_di - minus_di) / denom if denom else 0.0
+        dx_rows.append((plus_di, minus_di, dx))
+    if len(dx_rows) < period:
+        raise RuntimeError("Datos insuficientes para ADX")
+    adx = sum(row[2] for row in dx_rows[:period]) / period
+    for _, _, dx in dx_rows[period:]:
+        adx = (adx * (period - 1) + dx) / period
+    return dx_rows[-1][0], dx_rows[-1][1], adx
+
+
+def adx_interpretation(plus_di, minus_di, adx, side):
+    strength = "DÉBIL" if adx < 20 else ("EN DESARROLLO" if adx < 25 else "FUERTE")
+    dominant = "+DI compradores" if plus_di > minus_di else "-DI vendedores"
+    aligned = minus_di > plus_di if side == "SHORT" else plus_di > minus_di
+    return strength, dominant, ("ACOMPAÑA" if aligned else "NO ACOMPAÑA")
+
+
 def candle_close_ms(candle, interval):
     return candle["time"] + INTERVAL_MS[interval]
 
@@ -302,7 +346,7 @@ def calculate_levels(candles, side):
     }
 
 
-def make_chart(symbol, side, candles, levels, rsi1h, rsi5m, buy_pct, sell_pct, activity):
+def make_chart(symbol, side, candles, levels, rsi1h, rsi5m, buy_pct, sell_pct, activity, plus_di, minus_di, adx, adx_strength, adx_dominant, adx_alignment):
     view = candles[-45:]
     fig, ax = plt.subplots(figsize=(12, 7))
     x = list(range(len(view)))
@@ -337,6 +381,7 @@ def make_chart(symbol, side, candles, levels, rsi1h, rsi5m, buy_pct, sell_pct, a
         f"EMA8: {levels['ema8']:.8g} | EMA13: {levels['ema13']:.8g}\n"
         f"Volumen estimado en velas 5M: compra {buy_pct:.1f}% / venta {sell_pct:.1f}% | "
         f"actividad reciente: {activity}\n"
+        f"ADX(14): {adx:.1f} ({adx_strength}) | +DI: {plus_di:.1f} | -DI: {minus_di:.1f} | {adx_dominant} | DMI: {adx_alignment}\\n"
         "Compra/venta estimada por dirección de vela; NO es volumen agresor real. R:R 1:4. Entrada no ejecutada.",
         fontsize=8
     )
@@ -348,6 +393,8 @@ def make_chart(symbol, side, candles, levels, rsi1h, rsi5m, buy_pct, sell_pct, a
 def send_signal(symbol, side, candles, rsi1h, rsi5m):
     levels = calculate_levels(candles, side)
     buy_pct, sell_pct, activity = volume_pressure(candles)
+    plus_di, minus_di, adx = dmi_adx(candles, 14)
+    adx_strength, adx_dominant, adx_alignment = adx_interpretation(plus_di, minus_di, adx, side)
     if side == "SHORT":
         pressure_note = (
             "Presión compradora estimada baja: posible pérdida de impulso comprador."
@@ -361,7 +408,7 @@ def send_signal(symbol, side, candles, rsi1h, rsi5m):
             "La presión vendedora estimada no es baja."
         )
 
-    make_chart(symbol, side, candles, levels, rsi1h, rsi5m, buy_pct, sell_pct, activity)
+    make_chart(symbol, side, candles, levels, rsi1h, rsi5m, buy_pct, sell_pct, activity, plus_di, minus_di, adx, adx_strength, adx_dominant, adx_alignment)
     caption = (
         f"PARFAN | SEÑAL {side}\n{symbol}\n"
         f"Entrada sugerida: {levels['entry']:.8g} USDT\n"
@@ -370,6 +417,9 @@ def send_signal(symbol, side, candles, rsi1h, rsi5m):
         f"Riesgo/beneficio: 1:4\n"
         f"RSI 1H: {rsi1h:.2f} | RSI 5M: {rsi5m:.2f}\n"
         f"Volumen estimado 5M: compra {buy_pct:.1f}% / venta {sell_pct:.1f}% ({activity})\n"
+        f"ADX(14): {adx:.1f} | +DI: {plus_di:.1f} | -DI: {minus_di:.1f}\\n"
+        f"Fuerza: {adx_strength} | Dominio: {adx_dominant}\\n"
+        f"DMI para {side}: {adx_alignment}\\n"
         f"{pressure_note}\n\n"
         "Revisá RSI 1M y decidí manualmente si entrar. No se ejecutan órdenes. "
         "Los niveles son estimaciones técnicas, no garantías."
@@ -471,4 +521,4 @@ def main():
 
 if __name__ == "__main__":
     main()
-        
+    
