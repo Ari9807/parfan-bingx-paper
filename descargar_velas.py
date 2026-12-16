@@ -140,7 +140,7 @@ def main():
         cursor = chunk_end
 
         if cursor < end_ms:
-            time.sleep(1.2)
+            time.sleep(5.0)
 
     ordered = sorted(
         all_candles.values(),
