@@ -219,11 +219,12 @@ def dmi_adx(candles, period=14):
             tr_s += tr_values[i] - tr_s / period
             plus_s += plus_values[i] - plus_s / period
             minus_s += minus_values[i] - minus_s / period
-        plus_di = 100 * plus_s / tr_s if tr_s else 0.0
-        minus_di = 100 * minus_s / tr_s if tr_s else 0.0
-        denom = plus_di + minus_di
-        dx = 100 * abs(plus_di - minus_di) / denom if denom else 0.0
-        dx_rows.append((plus_di, minus_di, dx))
+
+            plus_di = 100 * plus_s / tr_s if tr_s else 0.0
+            minus_di = 100 * minus_s / tr_s if tr_s else 0.0
+            denom = plus_di + minus_di
+            dx = 100 * abs(plus_di - minus_di) / denom if denom else 0.0
+            dx_rows.append((plus_di, minus_di, dx))
     if len(dx_rows) < period:
         raise RuntimeError("Datos insuficientes para ADX")
     adx = sum(row[2] for row in dx_rows[:period]) / period
