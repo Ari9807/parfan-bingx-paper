@@ -1,3 +1,4 @@
+
 import json
 import os
 import time
@@ -54,9 +55,6 @@ INTERVAL_MS = {"1m": 60_000, "5m": 300_000, "1h": 3_600_000}
 LAST_REQUEST_TIME = 0.0
 REQUEST_INTERVAL_SECONDS = 5.0
 MAX_REQUEST_ATTEMPTS = 4
-
-
-
 
 
 def http_json(url):
@@ -132,7 +130,6 @@ def http_json(url):
         time.sleep(delay)
 
     raise RuntimeError("BingX: se agotaron los reintentos")
-        
 
 
 def get_candles(symbol, interval, limit=250):
@@ -221,7 +218,6 @@ def atr_series(candles, period=ATR_PERIOD):
     return ema_series(trs, period)
 
 
-
 def dmi_adx(candles, period=14):
     """Calcula +DI, -DI y ADX con suavizado de Wilder."""
     if len(candles) < period * 2 + 2:
@@ -287,10 +283,12 @@ def telegram_request(method, fields=None, photo_path=None):
     if photo_path:
         boundary = "----ParfanBoundary7MA4YWxkTrZu0gW"
         chunks = []
+
         def add_field(name, value):
             chunks.append(
                 f"--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n".encode()
             )
+
         add_field("chat_id", chat_id)
         for name, value in (fields or {}).items():
             add_field(name, value)
@@ -425,7 +423,7 @@ def make_chart(symbol, side, candles, levels, rsi1h, rsi5m, buy_pct, sell_pct, a
         f"EMA8: {levels['ema8']:.8g} | EMA13: {levels['ema13']:.8g}\n"
         f"Volumen estimado en velas 5M: compra {buy_pct:.1f}% / venta {sell_pct:.1f}% | "
         f"actividad reciente: {activity}\n"
-        f"ADX(14): {adx:.1f} ({adx_strength}) | +DI: {plus_di:.1f} | -DI: {minus_di:.1f} | {adx_dominant} | DMI: {adx_alignment}\\n"
+        f"ADX(14): {adx:.1f} ({adx_strength}) | +DI: {plus_di:.1f} | -DI: {minus_di:.1f} | {adx_dominant} | DMI: {adx_alignment}\n"
         "Compra/venta estimada por dirección de vela; NO es volumen agresor real. R:R 1:4. Entrada no ejecutada.",
         fontsize=8
     )
@@ -461,14 +459,62 @@ def send_signal(symbol, side, candles, rsi1h, rsi5m):
         f"Riesgo/beneficio: 1:4\n"
         f"RSI 1H: {rsi1h:.2f} | RSI 5M: {rsi5m:.2f}\n"
         f"Volumen estimado 5M: compra {buy_pct:.1f}% / venta {sell_pct:.1f}% ({activity})\n"
-        f"ADX(14): {adx:.1f} | +DI: {plus_di:.1f} | -DI: {minus_di:.1f}\\n"
-        f"Fuerza: {adx_strength} | Dominio: {adx_dominant}\\n"
-        f"DMI para {side}: {adx_alignment}\\n"
+        f"ADX(14): {adx:.1f} | +DI: {plus_di:.1f} | -DI: {minus_di:.1f}\n"
+        f"Fuerza: {adx_strength} | Dominio: {adx_dominant}\n"
+        f"DMI para {side}: {adx_alignment}\n"
         f"{pressure_note}\n\n"
         "Revisá RSI 1M y decidí manualmente si entrar. No se ejecutan órdenes. "
         "Los niveles son estimaciones técnicas, no garantías."
     )
     telegram_request("sendPhoto", {"caption": caption}, CHART_FILE)
+
+
+def send_demo_example():
+    """Envía una imagen ilustrativa de BTC-USDT; nunca ejecuta órdenes."""
+    symbol = "BTC-USDT"
+    side = "LONG"
+
+    h1 = get_candles(symbol, "1h", 180)
+    m5 = get_candles(symbol, "5m", 250)
+
+    rsi1h_values = rsi_series([c["close"] for c in h1])
+    rsi5m_values = rsi_series([c["close"] for c in m5])
+    rsi1h = rsi1h_values[-1]
+    rsi5m = rsi5m_values[-1]
+
+    if rsi1h is None or rsi5m is None:
+        raise RuntimeError("No hay datos suficientes para la DEMO")
+
+    levels = calculate_levels(m5, side)
+    buy_pct, sell_pct, activity = volume_pressure(m5)
+    plus_di, minus_di, adx = dmi_adx(m5, 14)
+    strength, dominant, alignment = adx_interpretation(
+        plus_di, minus_di, adx, side
+    )
+
+    make_chart(
+        "BTC-USDT | DEMO", side, m5, levels, rsi1h, rsi5m,
+        buy_pct, sell_pct, activity, plus_di, minus_di, adx,
+        strength, dominant, alignment
+    )
+
+    caption = (
+        "PARFAN TRADING ENGINE | DEMOSTRACIÓN\n"
+        "BTC-USDT | LONG DE EJEMPLO\n\n"
+        f"Entrada ilustrativa: {levels['entry']:.8g} USDT\n"
+        f"Stop Loss: {levels['stop']:.8g} USDT\n"
+        f"Take Profit: {levels['target']:.8g} USDT\n"
+        "Relación riesgo/beneficio: 1:4\n\n"
+        f"RSI 1H: {rsi1h:.2f} | RSI 5M: {rsi5m:.2f}\n"
+        f"ADX: {adx:.1f} | +DI: {plus_di:.1f} | -DI: {minus_di:.1f}\n"
+        f"Fuerza: {strength} | Dominio: {dominant}\n"
+        f"DMI para LONG: {alignment}\n"
+        f"Volumen estimado 5M: compra {buy_pct:.1f}% / venta {sell_pct:.1f}% ({activity})\n\n"
+        "ESTA ES UNA DEMOSTRACIÓN, NO UNA SEÑAL REAL.\n"
+        "No ejecutar esta operación. No se envían órdenes."
+    )
+    telegram_request("sendPhoto", {"caption": caption}, CHART_FILE)
+    print("Imagen DEMO BTC-USDT enviada a Telegram.")
 
 
 def process_symbol(symbol, state):
@@ -503,66 +549,4 @@ def process_symbol(symbol, state):
             f"PARFAN | FILTRO 1/2 - {side}\n{symbol}\n"
             f"RSI 1H: {rsi1h:.2f}\n"
             "Filtro 1H activado. Esperando confirmación RSI 5M."
-        )
-        state[key] = {
-            "stage": 1, "side": side, "h1_close_ms": h1_close,
-            "last_m5_checked_ms": h1_close, "threshold_5m": threshold,
-            "direction": direction, "rsi1h": rsi1h,
-        }
-        print(f"{symbol}: filtro 1H {side} activado.")
-        return
-
-    # Etapa 2: RSI 5M confirma; enviar niveles y gráfico. No esperar RSI 1M.
-    if stage == 1:
-        m5 = get_candles(symbol, "5m", 250)
-        values = rsi_series([c["close"] for c in m5])
-        hit_candle, hit_rsi = find_new_threshold(
-            m5, values, "5m", seq["h1_close_ms"],
-            seq.get("last_m5_checked_ms", 0),
-            seq["threshold_5m"], seq["side"]
-        )
-        seq["last_m5_checked_ms"] = max(
-            seq.get("last_m5_checked_ms", 0), candle_close_ms(m5[-1], "5m")
-        )
-        if hit_candle is not None:
-            # Las velas de cálculo son cerradas; el nivel sugerido usa datos 5M actuales.
-            send_signal(symbol, seq["side"], m5, seq["rsi1h"], hit_rsi)
-            state[key] = {
-                "stage": 2, "side": seq["side"],
-                "signal_time_ms": candle_close_ms(hit_candle, "5m")
-            }
-            print(f"{symbol}: señal {seq['side']} enviada tras confirmación 5M.")
-        else:
-            state[key] = seq
-
-
-def main():
-    for required in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"):
-        if not os.getenv(required):
-            raise RuntimeError(f"Falta el secreto {required}")
-
-    state = load_state()
-    if not state.get("telegram_test_sent"):
-        telegram_message(
-            "PARFAN TRADING ENGINE\nConexión con Telegram funcionando correctamente."
-        )
-        state["telegram_test_sent"] = True
-        save_state(state)
-
-    errors = []
-    for symbol in SYMBOLS:
-        try:
-            print(f"Analizando {symbol}...")
-            process_symbol(symbol, state)
-        except Exception as error:
-            errors.append(f"{symbol}: {error}")
-            print(f"ERROR {symbol}: {error}")
-
-    save_state(state)
-    if errors:
-        telegram_message("PARFAN | ERRORES DE ANÁLISIS\n" + "\n".join(errors))
-
-
-if __name__ == "__main__":
-    main()
     
