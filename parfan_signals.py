@@ -1,48 +1,56 @@
 import json
 import os
+import time
 import urllib.parse
 import urllib.request
 import urllib.error
-import time
 from datetime import datetime, timezone, timedelta
 
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+from matplotlib.patches import Rectangle
+
+# ============================================================
 # PARFAN TRADING ENGINE
-# Alertas secuenciales por Telegram. No ejecuta operaciones.
+# Alertas por Telegram. NO ejecuta operaciones.
+#
+# Secuencia:
+# 1) RSI 1H >= 75 (SHORT) o <= 25 (LONG)
+# 2) RSI 5M confirma el mismo extremo
+# 3) Se calcula entrada/SL/TP y se envía gráfico a Telegram.
+# 4) El usuario revisa RSI 1M y decide manualmente.
+#
+# R:R fijo 1:4. EMA 8/13 para entrada sugerida.
+# Presión compradora/vendedora: ESTIMACIÓN por volumen de velas
+# alcistas/bajistas; no equivale al volumen agresor real.
+# ============================================================
 
 SYMBOLS = [
-    "BTC-USDT",
-    "ETH-USDT",
-    "XRP-USDT",
-    "SOL-USDT",
-    "LINK-USDT",
-    "ADA-USDT",
-    "AVAX-USDT",
+    "BTC-USDT", "ETH-USDT", "XRP-USDT", "SOL-USDT",
+    "LINK-USDT", "ADA-USDT", "AVAX-USDT",
 ]
 
 BASE_URL = "https://open-api.bingx.com"
 KLINES_PATH = "/openApi/swap/v3/quote/klines"
 STATE_FILE = "signals_state.json"
+CHART_FILE = "parfan_signal.png"
 
 RSI_PERIOD = 14
-
-# Umbrales de la secuencia SHORT
 SHORT_RSI_1H = 75.0
 SHORT_RSI_5M = 75.0
-SHORT_RSI_1M = 70.0
-
-# Umbrales de la secuencia LONG
 LONG_RSI_1H = 25.0
 LONG_RSI_5M = 25.0
-LONG_RSI_1M = 30.0
+
+EMA_FAST = 8
+EMA_SLOW = 13
+ATR_PERIOD = 14
+SWING_LOOKBACK = 10
+RR_RATIO = 4.0
+VOLUME_LOOKBACK = 20
 
 LOCAL_TZ = timezone(timedelta(hours=-3))
-
-INTERVAL_MS = {
-    "1m": 60_000,
-    "5m": 300_000,
-    "1h": 3_600_000,
-}
-
+INTERVAL_MS = {"1m": 60_000, "5m": 300_000, "1h": 3_600_000}
 
 LAST_REQUEST_TIME = 0.0
 REQUEST_INTERVAL_SECONDS = 2.0
@@ -50,30 +58,23 @@ REQUEST_INTERVAL_SECONDS = 2.0
 
 def http_json(url):
     global LAST_REQUEST_TIME
-
     for attempt in range(4):
         wait = REQUEST_INTERVAL_SECONDS - (time.monotonic() - LAST_REQUEST_TIME)
         if wait > 0:
             time.sleep(wait)
-
         request = urllib.request.Request(
-            url,
-            headers={"User-Agent": "ParfanTradingEngine/1.0"},
+            url, headers={"User-Agent": "ParfanTradingEngine/2.0"}
         )
-
         try:
             with urllib.request.urlopen(request, timeout=25) as response:
                 raw = response.read().decode("utf-8")
             LAST_REQUEST_TIME = time.monotonic()
             result = json.loads(raw)
-
             if result.get("code") == 0:
                 return result.get("data", [])
-
             error_text = f"BingX {result.get('code')}: {result.get('msg', 'error')}"
             if str(result.get("code")) != "100410" or attempt == 3:
                 raise RuntimeError(error_text)
-
         except urllib.error.HTTPError as error:
             LAST_REQUEST_TIME = time.monotonic()
             if error.code not in (429, 418) or attempt == 3:
@@ -84,325 +85,361 @@ def http_json(url):
             if attempt == 3:
                 raise
             error_text = "Error de conexión con BingX"
-
         delay = 5 * (2 ** attempt)
         print(f"{error_text}. Reintento {attempt + 1}/3 en {delay}s.")
         time.sleep(delay)
-
     raise RuntimeError("BingX: se agotaron los reintentos")
 
 
 def get_candles(symbol, interval, limit=250):
     query = urllib.parse.urlencode({
-        "symbol": symbol,
-        "interval": interval,
-        "limit": limit,
+        "symbol": symbol, "interval": interval, "limit": limit
     })
-
     rows = http_json(f"{BASE_URL}{KLINES_PATH}?{query}")
-
     if not rows:
         raise RuntimeError(f"Sin velas para {symbol} {interval}")
 
     now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
-    candles_by_time = {}
-
+    by_time = {}
     for row in rows:
         if isinstance(row, dict):
-            timestamp = int(row.get("time", row.get("openTime", 0)))
+            ts = int(row.get("time", row.get("openTime", 0)))
             candle = {
-                "time": timestamp,
-                "open": float(row["open"]),
-                "high": float(row["high"]),
-                "low": float(row["low"]),
-                "close": float(row["close"]),
-                "volume": float(row.get("volume", 0)),
+                "time": ts, "open": float(row["open"]),
+                "high": float(row["high"]), "low": float(row["low"]),
+                "close": float(row["close"]), "volume": float(row.get("volume", 0)),
             }
-            close_time = timestamp + INTERVAL_MS[interval]
+            close_time = ts + INTERVAL_MS[interval]
         else:
-            timestamp = int(row[0])
+            ts = int(row[0])
             candle = {
-                "time": timestamp,
-                "open": float(row[1]),
-                "high": float(row[2]),
-                "low": float(row[3]),
-                "close": float(row[4]),
+                "time": ts, "open": float(row[1]), "high": float(row[2]),
+                "low": float(row[3]), "close": float(row[4]),
                 "volume": float(row[5]),
             }
-            close_time = (
-                int(row[6]) + 1
-                if len(row) > 6
-                else timestamp + INTERVAL_MS[interval]
-            )
-
-        # Solo trabajar con velas cerradas.
+            close_time = int(row[6]) + 1 if len(row) > 6 else ts + INTERVAL_MS[interval]
         if close_time <= now_ms:
-            candles_by_time[timestamp] = candle
+            by_time[ts] = candle
 
-    candles = [
-        candles_by_time[timestamp]
-        for timestamp in sorted(candles_by_time)
-    ]
-
+    candles = [by_time[t] for t in sorted(by_time)]
     if len(candles) < RSI_PERIOD + 2:
-        raise RuntimeError(
-            f"Velas cerradas insuficientes para RSI: {symbol} {interval}"
-        )
-
+        raise RuntimeError(f"Velas cerradas insuficientes: {symbol} {interval}")
     return candles
 
 
-def rsi_wilder_series(closes, period=RSI_PERIOD):
-    """Devuelve un RSI por cierre; los primeros valores no disponibles son None."""
+def rsi_series(closes, period=RSI_PERIOD):
     if len(closes) < period + 1:
         return [None] * len(closes)
+    changes = [closes[i] - closes[i - 1] for i in range(1, len(closes))]
+    gains = [max(x, 0.0) for x in changes]
+    losses = [max(-x, 0.0) for x in changes]
+    avg_gain = sum(gains[:period]) / period
+    avg_loss = sum(losses[:period]) / period
 
-    changes = [
-        closes[index] - closes[index - 1]
-        for index in range(1, len(closes))
-    ]
-    gains = [max(change, 0.0) for change in changes]
-    losses = [max(-change, 0.0) for change in changes]
-
-    average_gain = sum(gains[:period]) / period
-    average_loss = sum(losses[:period]) / period
-
-    def calculate_rsi(gain, loss):
+    def value(gain, loss):
         if loss == 0:
             return 100.0 if gain > 0 else 50.0
         if gain == 0:
             return 0.0
-        relative_strength = gain / loss
-        return 100.0 - (100.0 / (1.0 + relative_strength))
+        rs = gain / loss
+        return 100.0 - 100.0 / (1.0 + rs)
 
-    values = [None] * period
-    values.append(calculate_rsi(average_gain, average_loss))
-
-    for index in range(period, len(gains)):
-        average_gain = (
-            average_gain * (period - 1) + gains[index]
-        ) / period
-        average_loss = (
-            average_loss * (period - 1) + losses[index]
-        ) / period
-        values.append(calculate_rsi(average_gain, average_loss))
-
+    values = [None] * period + [value(avg_gain, avg_loss)]
+    for i in range(period, len(gains)):
+        avg_gain = (avg_gain * (period - 1) + gains[i]) / period
+        avg_loss = (avg_loss * (period - 1) + losses[i]) / period
+        values.append(value(avg_gain, avg_loss))
     return values
 
 
-def rsi_values(candles):
-    closes = [candle["close"] for candle in candles]
-    return rsi_wilder_series(closes)
+def ema_series(values, period):
+    if len(values) < period:
+        return [None] * len(values)
+    alpha = 2.0 / (period + 1.0)
+    result = [None] * (period - 1)
+    current = sum(values[:period]) / period
+    result.append(current)
+    for value in values[period:]:
+        current = alpha * value + (1 - alpha) * current
+        result.append(current)
+    return result
+
+
+def atr_series(candles, period=ATR_PERIOD):
+    trs = []
+    for i, c in enumerate(candles):
+        if i == 0:
+            tr = c["high"] - c["low"]
+        else:
+            prev = candles[i - 1]["close"]
+            tr = max(c["high"] - c["low"], abs(c["high"] - prev), abs(c["low"] - prev))
+        trs.append(tr)
+    return ema_series(trs, period)
+
+
+def candle_close_ms(candle, interval):
+    return candle["time"] + INTERVAL_MS[interval]
+
+
+def find_new_threshold(candles, values, interval, after_ms, last_checked_ms, threshold, side):
+    for candle, rsi in zip(candles, values):
+        close_ms = candle_close_ms(candle, interval)
+        if close_ms <= max(after_ms, last_checked_ms) or rsi is None:
+            continue
+        if (side == "SHORT" and rsi >= threshold) or (side == "LONG" and rsi <= threshold):
+            return candle, rsi
+    return None, None
+
+
+def telegram_request(method, fields=None, photo_path=None):
+    token = os.environ["TELEGRAM_BOT_TOKEN"].strip()
+    chat_id = os.environ["TELEGRAM_CHAT_ID"].strip()
+    url = f"https://api.telegram.org/bot{token}/{method}"
+
+    if photo_path:
+        boundary = "----ParfanBoundary7MA4YWxkTrZu0gW"
+        chunks = []
+        def add_field(name, value):
+            chunks.append(
+                f"--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n".encode()
+            )
+        add_field("chat_id", chat_id)
+        for name, value in (fields or {}).items():
+            add_field(name, value)
+        filename = os.path.basename(photo_path)
+        chunks.append(
+            f"--{boundary}\r\nContent-Disposition: form-data; name=\"photo\"; filename=\"{filename}\"\r\nContent-Type: image/png\r\n\r\n".encode()
+        )
+        with open(photo_path, "rb") as f:
+            chunks.append(f.read())
+        chunks.append(f"\r\n--{boundary}--\r\n".encode())
+        body = b"".join(chunks)
+        request = urllib.request.Request(
+            url, data=body,
+            headers={"Content-Type": f"multipart/form-data; boundary={boundary}"}
+        )
+    else:
+        data = {"chat_id": chat_id}
+        data.update(fields or {})
+        request = urllib.request.Request(url, data=urllib.parse.urlencode(data).encode())
+
+    with urllib.request.urlopen(request, timeout=35) as response:
+        result = json.loads(response.read().decode("utf-8"))
+    if not result.get("ok"):
+        raise RuntimeError(f"Telegram {method}: {result}")
+    return result
 
 
 def telegram_message(message):
-    token = os.environ["TELEGRAM_BOT_TOKEN"].strip()
-    chat_id = os.environ["TELEGRAM_CHAT_ID"].strip()
-
-    data = urllib.parse.urlencode({
-        "chat_id": chat_id,
-        "text": message,
-    }).encode()
-
-    request = urllib.request.Request(
-        f"https://api.telegram.org/bot{token}/sendMessage",
-        data=data,
-    )
-
-    with urllib.request.urlopen(request, timeout=30) as response:
-        result = json.loads(response.read().decode("utf-8"))
-
-    if not result.get("ok"):
-        raise RuntimeError(f"Telegram sendMessage: {result}")
+    telegram_request("sendMessage", {"text": message})
 
 
 def load_state():
     try:
-        with open(STATE_FILE, "r", encoding="utf-8") as file:
-            state = json.load(file)
-            return state if isinstance(state, dict) else {}
+        with open(STATE_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            return data if isinstance(data, dict) else {}
     except FileNotFoundError:
         return {}
 
 
 def save_state(state):
-    with open(STATE_FILE, "w", encoding="utf-8") as file:
-        json.dump(state, file, indent=2)
+    with open(STATE_FILE, "w", encoding="utf-8") as f:
+        json.dump(state, f, indent=2)
 
 
-def candle_close_time(candle, interval):
-    return candle["time"] + INTERVAL_MS[interval]
+def volume_pressure(candles):
+    sample = candles[-VOLUME_LOOKBACK:]
+    buy_est = sum(c["volume"] for c in sample if c["close"] > c["open"])
+    sell_est = sum(c["volume"] for c in sample if c["close"] < c["open"])
+    total = buy_est + sell_est
+    if total <= 0:
+        return 0.0, 0.0, "Sin datos suficientes"
+
+    buy_pct = 100.0 * buy_est / total
+    sell_pct = 100.0 * sell_est / total
+    avg_volume = sum(c["volume"] for c in sample) / len(sample)
+    recent_volume = sum(c["volume"] for c in sample[-5:]) / min(5, len(sample))
+    relative = recent_volume / avg_volume if avg_volume > 0 else 1.0
+
+    if relative < 0.70:
+        activity = "BAJA"
+    elif relative > 1.30:
+        activity = "ALTA"
+    else:
+        activity = "NORMAL"
+
+    return buy_pct, sell_pct, activity
 
 
-def find_threshold_candle(
-    candles,
-    rsi_series,
-    interval,
-    after_close_ms,
-    last_checked_close_ms,
-    threshold,
-    direction,
-):
-    """
-    Busca una vela cerrada posterior al paso anterior.
-    direction='above': RSI >= threshold.
-    direction='below': RSI <= threshold.
-    """
-    for candle, rsi_value in zip(candles, rsi_series):
-        close_ms = candle_close_time(candle, interval)
+def calculate_levels(candles, side):
+    closes = [c["close"] for c in candles]
+    ema8 = ema_series(closes, EMA_FAST)[-1]
+    ema13 = ema_series(closes, EMA_SLOW)[-1]
+    atr = atr_series(candles)[-1]
+    if ema8 is None or ema13 is None or atr is None or atr <= 0:
+        raise RuntimeError("No se pudieron calcular EMA/ATR")
 
-        if close_ms <= after_close_ms:
-            continue
-        if close_ms <= last_checked_close_ms:
-            continue
-        if rsi_value is None:
-            continue
+    # Entrada sugerida: punto medio de EMA 8 y EMA 13.
+    entry = (ema8 + ema13) / 2.0
+    recent = candles[-SWING_LOOKBACK:]
+    if side == "SHORT":
+        swing = max(c["high"] for c in recent)
+        stop = max(swing + 0.20 * atr, entry + 0.50 * atr)
+        risk = stop - entry
+        target = entry - RR_RATIO * risk
+    else:
+        swing = min(c["low"] for c in recent)
+        stop = min(swing - 0.20 * atr, entry - 0.50 * atr)
+        risk = entry - stop
+        target = entry + RR_RATIO * risk
 
-        reached = (
-            rsi_value >= threshold
-            if direction == "above"
-            else rsi_value <= threshold
+    if risk <= 0:
+        raise RuntimeError("Distancia de riesgo inválida")
+    return {
+        "entry": entry, "stop": stop, "target": target,
+        "risk": risk, "ema8": ema8, "ema13": ema13, "atr": atr,
+    }
+
+
+def make_chart(symbol, side, candles, levels, rsi1h, rsi5m, buy_pct, sell_pct, activity):
+    view = candles[-45:]
+    fig, ax = plt.subplots(figsize=(12, 7))
+    x = list(range(len(view)))
+    width = 0.62
+    for i, c in enumerate(view):
+        up = c["close"] >= c["open"]
+        color = "#16a34a" if up else "#dc2626"
+        lower = min(c["open"], c["close"])
+        height = max(abs(c["close"] - c["open"]), levels["entry"] * 0.00001)
+        ax.vlines(i, c["low"], c["high"], color=color, linewidth=1.1)
+        ax.add_patch(Rectangle((i - width / 2, lower), width, height,
+                               facecolor=color, edgecolor=color, alpha=0.85))
+
+    closes = [c["close"] for c in candles]
+    e8 = ema_series(closes, EMA_FAST)[-len(view):]
+    e13 = ema_series(closes, EMA_SLOW)[-len(view):]
+    ax.plot(x, e8, label="EMA 8", linewidth=1.5, color="#2563eb")
+    ax.plot(x, e13, label="EMA 13", linewidth=1.5, color="#f59e0b")
+
+    entry, stop, target = levels["entry"], levels["stop"], levels["target"]
+    ax.axhline(entry, linestyle="--", linewidth=1.8, color="#2563eb", label=f"ENTRADA {entry:.8g}")
+    ax.axhline(stop, linestyle="--", linewidth=1.8, color="#dc2626", label=f"STOP LOSS {stop:.8g}")
+    ax.axhline(target, linestyle="--", linewidth=1.8, color="#16a34a", label=f"TAKE PROFIT {target:.8g}")
+
+    ax.set_title(f"PARFAN TRADING ENGINE | {symbol} | {side}", fontsize=15, weight="bold")
+    ax.set_ylabel("Precio (USDT)")
+    ax.grid(alpha=0.20)
+    ax.legend(loc="best", fontsize=9)
+    fig.text(
+        0.08, 0.02,
+        f"RSI 1H: {rsi1h:.1f} | RSI 5M: {rsi5m:.1f} | "
+        f"EMA8: {levels['ema8']:.8g} | EMA13: {levels['ema13']:.8g}\n"
+        f"Volumen estimado en velas 5M: compra {buy_pct:.1f}% / venta {sell_pct:.1f}% | "
+        f"actividad reciente: {activity}\n"
+        "Compra/venta estimada por dirección de vela; NO es volumen agresor real. R:R 1:4. Entrada no ejecutada.",
+        fontsize=8
+    )
+    fig.tight_layout(rect=[0, 0.10, 1, 1])
+    fig.savefig(CHART_FILE, dpi=160)
+    plt.close(fig)
+
+
+def send_signal(symbol, side, candles, rsi1h, rsi5m):
+    levels = calculate_levels(candles, side)
+    buy_pct, sell_pct, activity = volume_pressure(candles)
+    if side == "SHORT":
+        pressure_note = (
+            "Presión compradora estimada baja: posible pérdida de impulso comprador."
+            if buy_pct < 40 else
+            "La presión compradora estimada no es baja."
+        )
+    else:
+        pressure_note = (
+            "Presión vendedora estimada baja: posible pérdida de impulso vendedor."
+            if sell_pct < 40 else
+            "La presión vendedora estimada no es baja."
         )
 
-        if reached:
-            return candle, rsi_value
-
-    return None, None
+    make_chart(symbol, side, candles, levels, rsi1h, rsi5m, buy_pct, sell_pct, activity)
+    caption = (
+        f"PARFAN | SEÑAL {side}\n{symbol}\n"
+        f"Entrada sugerida: {levels['entry']:.8g} USDT\n"
+        f"Stop Loss: {levels['stop']:.8g} USDT\n"
+        f"Take Profit: {levels['target']:.8g} USDT\n"
+        f"Riesgo/beneficio: 1:4\n"
+        f"RSI 1H: {rsi1h:.2f} | RSI 5M: {rsi5m:.2f}\n"
+        f"Volumen estimado 5M: compra {buy_pct:.1f}% / venta {sell_pct:.1f}% ({activity})\n"
+        f"{pressure_note}\n\n"
+        "Revisá RSI 1M y decidí manualmente si entrar. No se ejecutan órdenes. "
+        "Los niveles son estimaciones técnicas, no garantías."
+    )
+    telegram_request("sendPhoto", {"caption": caption}, CHART_FILE)
 
 
 def process_symbol(symbol, state):
-    sequence_key = f"{symbol}_sequence"
-    sequence = state.get(sequence_key, {"stage": 0})
-    stage = int(sequence.get("stage", 0))
+    key = f"{symbol}_sequence"
+    seq = state.get(key, {"stage": 0})
+    stage = int(seq.get("stage", 0))
 
-    # Cada par consulta únicamente la temporalidad necesaria para su etapa.
-    # Esto reduce de 3 a 1 solicitud por par y ejecución.
-
-    # ETAPA COMPLETADA: consultar 1H únicamente para rearmar.
-    if stage == 3:
+    # Luego de una señal 5M, esperar que RSI 1H vuelva a zona neutral para rearmar.
+    if stage == 2:
         h1 = get_candles(symbol, "1h", 180)
-        rsi1h = rsi_values(h1)[-1]
-        if rsi1h is not None and LONG_RSI_1H < rsi1h < SHORT_RSI_1H:
-            state[sequence_key] = {"stage": 0}
-            print(f"{symbol}: secuencia rearmada; RSI 1H volvió a zona neutral.")
+        current_rsi = rsi_series([c["close"] for c in h1])[-1]
+        if current_rsi is not None and LONG_RSI_1H < current_rsi < SHORT_RSI_1H:
+            state[key] = {"stage": 0}
+            print(f"{symbol}: secuencia rearmada.")
         return
 
-    # ETAPA 1: solo consultar RSI 1H.
+    # Etapa 1: RSI 1H activa dirección.
     if stage == 0:
         h1 = get_candles(symbol, "1h", 180)
-        rsi1h = rsi_values(h1)[-1]
+        rsi1h = rsi_series([c["close"] for c in h1])[-1]
         if rsi1h is None:
             return
-
         if rsi1h >= SHORT_RSI_1H:
-            side = "SHORT"
-            threshold_5m = SHORT_RSI_5M
-            threshold_1m = SHORT_RSI_1M
-            direction = "above"
+            side, threshold, direction = "SHORT", SHORT_RSI_5M, "above"
         elif rsi1h <= LONG_RSI_1H:
-            side = "LONG"
-            threshold_5m = LONG_RSI_5M
-            threshold_1m = LONG_RSI_1M
-            direction = "below"
+            side, threshold, direction = "LONG", LONG_RSI_5M, "below"
         else:
             return
 
-        h1_close_ms = candle_close_time(h1[-1], "1h")
+        h1_close = candle_close_ms(h1[-1], "1h")
         telegram_message(
-            f"PARFAN | AVISO 1/3 - {side}\n"
-            f"{symbol}\n"
+            f"PARFAN | FILTRO 1/2 - {side}\n{symbol}\n"
             f"RSI 1H: {rsi1h:.2f}\n"
-            f"Umbral: {'75 o más' if side == 'SHORT' else '25 o menos'}\n"
-            f"Precio: {h1[-1]['close']:.8g} USDT\n"
-            "Primer filtro activado. Esperando RSI 5M."
+            "Filtro 1H activado. Esperando confirmación RSI 5M."
         )
-        state[sequence_key] = {
-            "stage": 1,
-            "side": side,
-            "h1_close_ms": h1_close_ms,
-            "last_m5_checked_ms": h1_close_ms,
-            "threshold_5m": threshold_5m,
-            "threshold_1m": threshold_1m,
-            "direction": direction,
+        state[key] = {
+            "stage": 1, "side": side, "h1_close_ms": h1_close,
+            "last_m5_checked_ms": h1_close, "threshold_5m": threshold,
+            "direction": direction, "rsi1h": rsi1h,
         }
-        print(f"{symbol} {side}: aviso 1H enviado.")
+        print(f"{symbol}: filtro 1H {side} activado.")
         return
 
-    # ETAPA 2: solo consultar RSI 5M.
+    # Etapa 2: RSI 5M confirma; enviar niveles y gráfico. No esperar RSI 1M.
     if stage == 1:
         m5 = get_candles(symbol, "5m", 250)
-        rsi5m_series = rsi_values(m5)
-        m5_candle, m5_rsi_at_hit = find_threshold_candle(
-            candles=m5,
-            rsi_series=rsi5m_series,
-            interval="5m",
-            after_close_ms=sequence["h1_close_ms"],
-            last_checked_close_ms=sequence.get("last_m5_checked_ms", 0),
-            threshold=sequence["threshold_5m"],
-            direction=sequence["direction"],
+        values = rsi_series([c["close"] for c in m5])
+        hit_candle, hit_rsi = find_new_threshold(
+            m5, values, "5m", seq["h1_close_ms"],
+            seq.get("last_m5_checked_ms", 0),
+            seq["threshold_5m"], seq["side"]
         )
-        sequence["last_m5_checked_ms"] = max(
-            sequence.get("last_m5_checked_ms", 0),
-            candle_close_time(m5[-1], "5m"),
+        seq["last_m5_checked_ms"] = max(
+            seq.get("last_m5_checked_ms", 0), candle_close_ms(m5[-1], "5m")
         )
-
-        if m5_candle is not None:
-            m5_close_ms = candle_close_time(m5_candle, "5m")
-            side = sequence["side"]
-            telegram_message(
-                f"PARFAN | AVISO 2/3 - {side}\n"
-                f"{symbol}\n"
-                f"RSI 5M al alcanzar el umbral: {m5_rsi_at_hit:.2f}\n"
-                f"Umbral RSI 5M: {'75 o más' if side == 'SHORT' else '25 o menos'}\n"
-                "Segundo filtro activado. Esperando RSI 1M."
-            )
-            sequence.update({
-                "stage": 2,
-                "m5_close_ms": m5_close_ms,
-                "last_m1_checked_ms": m5_close_ms,
-            })
-            print(f"{symbol} {side}: aviso 5M enviado.")
-        state[sequence_key] = sequence
-        return
-
-    # ETAPA 3: solo consultar RSI 1M.
-    if stage == 2:
-        m1 = get_candles(symbol, "1m", 250)
-        rsi1m_series = rsi_values(m1)
-        m1_candle, m1_rsi_at_hit = find_threshold_candle(
-            candles=m1,
-            rsi_series=rsi1m_series,
-            interval="1m",
-            after_close_ms=sequence["m5_close_ms"],
-            last_checked_close_ms=sequence.get("last_m1_checked_ms", 0),
-            threshold=sequence["threshold_1m"],
-            direction=sequence["direction"],
-        )
-        sequence["last_m1_checked_ms"] = max(
-            sequence.get("last_m1_checked_ms", 0),
-            candle_close_time(m1[-1], "1m"),
-        )
-
-        if m1_candle is not None:
-            side = sequence["side"]
-            local_time = datetime.fromtimestamp(
-                candle_close_time(m1_candle, "1m") / 1000,
-                LOCAL_TZ,
-            ).strftime("%d/%m/%Y %H:%M ART")
-            telegram_message(
-                f"PARFAN | AVISO 3/3 - {side}\n"
-                f"{symbol}\n"
-                f"RSI 1M al alcanzar el umbral: {m1_rsi_at_hit:.2f}\n"
-                f"Umbral RSI 1M: {'70 o más' if side == 'SHORT' else '30 o menos'}\n"
-                f"Precio de cierre: {m1_candle['close']:.8g} USDT\n"
-                f"Hora: {local_time}\n"
-                "Secuencia completa. Aviso informativo: no se ejecutan órdenes."
-            )
-            sequence["stage"] = 3
-            sequence["m1_close_ms"] = candle_close_time(m1_candle, "1m")
-            print(f"{symbol} {side}: secuencia completa; aviso 1M enviado.")
-        state[sequence_key] = sequence
-        return
+        if hit_candle is not None:
+            # Las velas de cálculo son cerradas; el nivel sugerido usa datos 5M actuales.
+            send_signal(symbol, seq["side"], m5, seq["rsi1h"], hit_rsi)
+            state[key] = {
+                "stage": 2, "side": seq["side"],
+                "signal_time_ms": candle_close_ms(hit_candle, "5m")
+            }
+            print(f"{symbol}: señal {seq['side']} enviada tras confirmación 5M.")
+        else:
+            state[key] = seq
 
 
 def main():
@@ -411,19 +448,14 @@ def main():
             raise RuntimeError(f"Falta el secreto {required}")
 
     state = load_state()
-
-    # Prueba de Telegram: se envía una sola vez.
     if not state.get("telegram_test_sent"):
         telegram_message(
-            "PARFAN TRADING ENGINE\n"
-            "Conexión con Telegram funcionando correctamente."
+            "PARFAN TRADING ENGINE\nConexión con Telegram funcionando correctamente."
         )
         state["telegram_test_sent"] = True
         save_state(state)
-        print("Prueba de Telegram enviada correctamente.")
 
     errors = []
-
     for symbol in SYMBOLS:
         try:
             print(f"Analizando {symbol}...")
@@ -433,11 +465,8 @@ def main():
             print(f"ERROR {symbol}: {error}")
 
     save_state(state)
-
     if errors:
-        telegram_message(
-            "PARFAN | ERRORES DE ANALISIS\n" + "\n".join(errors)
-        )
+        telegram_message("PARFAN | ERRORES DE ANÁLISIS\n" + "\n".join(errors))
 
 
 if __name__ == "__main__":
