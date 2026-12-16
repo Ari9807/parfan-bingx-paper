@@ -1,108 +1,112 @@
 
 import csv
-import json
+import io
 import time
-import urllib.parse
+import zipfile
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
-BASE_URL = "https://fapi.binance.com"
-ENDPOINT = "/fapi/v1/klines"
-
+BASE_URL = "https://data.binance.vision/data/futures/um/daily/klines"
 SYMBOL = "BTCUSDT"
 INTERVAL = "5m"
 DAYS = 90
 
 CANDLE_MS = 5 * 60 * 1000
-LIMIT = 1000
 OUTPUT_FILE = "btc_usdt_5m_90d.csv"
 
 
-def get_klines(start_ms, end_ms):
-    params = {
-        "symbol": SYMBOL,
-        "interval": INTERVAL,
-        "startTime": start_ms,
-        "endTime": end_ms,
-        "limit": LIMIT,
-    }
+def download_day(day):
+    date_str = day.strftime("%Y-%m-%d")
+    filename = f"{SYMBOL}-{INTERVAL}-{date_str}.zip"
 
-    url = BASE_URL + ENDPOINT + "?" + urllib.parse.urlencode(params)
+    url = (
+        f"{BASE_URL}/{SYMBOL}/{INTERVAL}/{filename}"
+    )
 
     request = urllib.request.Request(
         url,
         headers={"User-Agent": "ParfanTradingEngine/1.0"}
     )
 
-    with urllib.request.urlopen(request, timeout=30) as response:
-        data = json.loads(response.read().decode("utf-8"))
+    with urllib.request.urlopen(request, timeout=60) as response:
+        zip_data = response.read()
 
-    if not isinstance(data, list):
-        raise RuntimeError(f"Respuesta inesperada de Binance: {data}")
+    candles = []
 
-    return data
+    with zipfile.ZipFile(io.BytesIO(zip_data)) as archive:
+        csv_name = archive.namelist()[0]
+
+        with archive.open(csv_name) as file:
+            reader = csv.reader(
+                io.TextIOWrapper(file, encoding="utf-8")
+            )
+
+            for row in reader:
+                if not row or not row[0].isdigit():
+                    continue
+
+                candles.append({
+                    "time": int(row[0]),
+                    "open": float(row[1]),
+                    "high": float(row[2]),
+                    "low": float(row[3]),
+                    "close": float(row[4]),
+                    "volume": float(row[5]),
+                })
+
+    return candles
 
 
 def main():
-    now = datetime.now(timezone.utc)
+    today = datetime.now(timezone.utc).date()
 
-    end_ms = int(now.timestamp() * 1000)
-    end_ms = (end_ms // CANDLE_MS) * CANDLE_MS - 1
-
-    start_ms = int(
-        (now - timedelta(days=DAYS)).timestamp() * 1000
-    )
-    start_ms = (
-        (start_ms + CANDLE_MS - 1) // CANDLE_MS
-    ) * CANDLE_MS
+    # Se utilizan 90 días completos, hasta ayer UTC.
+    end_date = today - timedelta(days=1)
+    start_date = today - timedelta(days=DAYS)
 
     candles = {}
-    cursor = start_ms
+    current_date = start_date
     requests_count = 0
 
     print("PARFAN TRADING ENGINE")
     print("Fuente: Binance USD-M Futures")
     print("Contrato: BTCUSDT Perpetual")
     print("Temporalidad:", INTERVAL)
-    print("Período:", DAYS, "días")
+    print("Desde:", start_date)
+    print("Hasta:", end_date)
 
-    while cursor <= end_ms:
-        chunk_end = min(
-            end_ms,
-            cursor + LIMIT * CANDLE_MS - 1
-        )
-
-        batch = get_klines(cursor, chunk_end)
+    while current_date <= end_date:
+        batch = download_day(current_date)
         requests_count += 1
 
         for candle in batch:
-            timestamp = int(candle[0])
-
-            if cursor <= timestamp <= chunk_end:
-                candles[timestamp] = {
-                    "time": timestamp,
-                    "open": float(candle[1]),
-                    "high": float(candle[2]),
-                    "low": float(candle[3]),
-                    "close": float(candle[4]),
-                    "volume": float(candle[5]),
-                }
+            candles[candle["time"]] = candle
 
         print(
-            f"Consulta {requests_count}: "
-            f"{len(batch)} recibidas | "
+            f"{current_date}: {len(batch)} velas | "
             f"{len(candles)} acumuladas"
         )
 
-        cursor = chunk_end + 1
-        time.sleep(0.25)
+        current_date += timedelta(days=1)
+        time.sleep(0.15)
 
-    ordered = [candles[t] for t in sorted(candles)]
+    start_ms = int(
+        datetime.combine(
+            start_date,
+            datetime.min.time(),
+            tzinfo=timezone.utc
+        ).timestamp() * 1000
+    )
 
-    if not ordered:
-        raise RuntimeError("Binance no devolvió velas.")
+    end_ms = int(
+        datetime.combine(
+            end_date + timedelta(days=1),
+            datetime.min.time(),
+            tzinfo=timezone.utc
+        ).timestamp() * 1000
+    )
 
-    expected = list(range(start_ms, end_ms + 1, CANDLE_MS))
+    expected = range(start_ms, end_ms, CANDLE_MS)
     missing = [t for t in expected if t not in candles]
 
     if missing:
@@ -115,8 +119,10 @@ def main():
 
         raise RuntimeError(
             f"Historial incompleto: faltan {len(missing)} velas. "
-            f"Ejemplos: {examples}. No se generó un CSV válido."
+            f"Ejemplos: {examples}"
         )
+
+    ordered = [candles[t] for t in sorted(candles)]
 
     with open(
         OUTPUT_FILE, "w", newline="", encoding="utf-8"
@@ -141,9 +147,9 @@ def main():
 
     print("\nDESCARGA COMPLETADA")
     print("Velas guardadas:", len(ordered))
-    print("Velas esperadas:", len(expected))
+    print("Velas esperadas:", len(ordered) + len(missing))
     print("Velas faltantes:", len(missing))
-    print("Consultas realizadas:", requests_count)
+    print("Días descargados:", requests_count)
     print("Archivo:", OUTPUT_FILE)
 
 
