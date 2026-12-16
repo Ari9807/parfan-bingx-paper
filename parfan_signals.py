@@ -2,6 +2,8 @@ import json
 import os
 import urllib.parse
 import urllib.request
+import urllib.error
+import time
 from datetime import datetime, timezone, timedelta
 
 # PARFAN TRADING ENGINE
@@ -42,22 +44,52 @@ INTERVAL_MS = {
 }
 
 
+LAST_REQUEST_TIME = 0.0
+REQUEST_INTERVAL_SECONDS = 2.0
+
+
 def http_json(url):
-    request = urllib.request.Request(
-        url,
-        headers={"User-Agent": "ParfanTradingEngine/1.0"},
-    )
+    global LAST_REQUEST_TIME
 
-    with urllib.request.urlopen(request, timeout=25) as response:
-        result = json.loads(response.read().decode("utf-8"))
+    for attempt in range(4):
+        wait = REQUEST_INTERVAL_SECONDS - (time.monotonic() - LAST_REQUEST_TIME)
+        if wait > 0:
+            time.sleep(wait)
 
-    if result.get("code") != 0:
-        raise RuntimeError(
-            f"BingX {result.get('code')}: "
-            f"{result.get('msg', 'error')}"
+        request = urllib.request.Request(
+            url,
+            headers={"User-Agent": "ParfanTradingEngine/1.0"},
         )
 
-    return result.get("data", [])
+        try:
+            with urllib.request.urlopen(request, timeout=25) as response:
+                raw = response.read().decode("utf-8")
+            LAST_REQUEST_TIME = time.monotonic()
+            result = json.loads(raw)
+
+            if result.get("code") == 0:
+                return result.get("data", [])
+
+            error_text = f"BingX {result.get('code')}: {result.get('msg', 'error')}"
+            if str(result.get("code")) != "100410" or attempt == 3:
+                raise RuntimeError(error_text)
+
+        except urllib.error.HTTPError as error:
+            LAST_REQUEST_TIME = time.monotonic()
+            if error.code not in (429, 418) or attempt == 3:
+                raise
+            error_text = f"HTTP {error.code}: límite de solicitudes BingX"
+        except urllib.error.URLError:
+            LAST_REQUEST_TIME = time.monotonic()
+            if attempt == 3:
+                raise
+            error_text = "Error de conexión con BingX"
+
+        delay = 5 * (2 ** attempt)
+        print(f"{error_text}. Reintento {attempt + 1}/3 en {delay}s.")
+        time.sleep(delay)
+
+    raise RuntimeError("BingX: se agotaron los reintentos")
 
 
 def get_candles(symbol, interval, limit=250):
@@ -239,63 +271,52 @@ def find_threshold_candle(
 
 
 def process_symbol(symbol, state):
-    h1 = get_candles(symbol, "1h", 180)
-    m5 = get_candles(symbol, "5m", 250)
-    m1 = get_candles(symbol, "1m", 250)
-
-    rsi1h_series = rsi_values(h1)
-    rsi5m_series = rsi_values(m5)
-    rsi1m_series = rsi_values(m1)
-
-    rsi1h = rsi1h_series[-1]
-    rsi5m = rsi5m_series[-1]
-    rsi1m = rsi1m_series[-1]
-
-    if rsi1h is None or rsi5m is None or rsi1m is None:
-        return
-
     sequence_key = f"{symbol}_sequence"
     sequence = state.get(sequence_key, {"stage": 0})
+    stage = int(sequence.get("stage", 0))
 
-    # Secuencia terminada: se rearma al volver el RSI 1H a zona neutral.
-    if sequence.get("stage") == 3:
-        if LONG_RSI_1H < rsi1h < SHORT_RSI_1H:
+    # Cada par consulta únicamente la temporalidad necesaria para su etapa.
+    # Esto reduce de 3 a 1 solicitud por par y ejecución.
+
+    # ETAPA COMPLETADA: consultar 1H únicamente para rearmar.
+    if stage == 3:
+        h1 = get_candles(symbol, "1h", 180)
+        rsi1h = rsi_values(h1)[-1]
+        if rsi1h is not None and LONG_RSI_1H < rsi1h < SHORT_RSI_1H:
             state[sequence_key] = {"stage": 0}
             print(f"{symbol}: secuencia rearmada; RSI 1H volvió a zona neutral.")
         return
 
-    stage = int(sequence.get("stage", 0))
-
-    # ETAPA 1: RSI 1H. La secuencia queda activa aunque luego salga del umbral.
+    # ETAPA 1: solo consultar RSI 1H.
     if stage == 0:
+        h1 = get_candles(symbol, "1h", 180)
+        rsi1h = rsi_values(h1)[-1]
+        if rsi1h is None:
+            return
+
         if rsi1h >= SHORT_RSI_1H:
             side = "SHORT"
-            direction = "above"
-            threshold_1h = SHORT_RSI_1H
             threshold_5m = SHORT_RSI_5M
             threshold_1m = SHORT_RSI_1M
+            direction = "above"
         elif rsi1h <= LONG_RSI_1H:
             side = "LONG"
-            direction = "below"
-            threshold_1h = LONG_RSI_1H
             threshold_5m = LONG_RSI_5M
             threshold_1m = LONG_RSI_1M
+            direction = "below"
         else:
             return
 
-        h1_candle = h1[-1]
-        h1_close_ms = candle_close_time(h1_candle, "1h")
-
+        h1_close_ms = candle_close_time(h1[-1], "1h")
         telegram_message(
             f"PARFAN | AVISO 1/3 - {side}\n"
             f"{symbol}\n"
             f"RSI 1H: {rsi1h:.2f}\n"
             f"Umbral: {'75 o más' if side == 'SHORT' else '25 o menos'}\n"
-            f"Precio: {h1_candle['close']:.8g} USDT\n"
+            f"Precio: {h1[-1]['close']:.8g} USDT\n"
             "Primer filtro activado. Esperando RSI 5M."
         )
-
-        sequence = {
+        state[sequence_key] = {
             "stage": 1,
             "side": side,
             "h1_close_ms": h1_close_ms,
@@ -304,15 +325,13 @@ def process_symbol(symbol, state):
             "threshold_1m": threshold_1m,
             "direction": direction,
         }
-        state[sequence_key] = sequence
-        stage = 1
         print(f"{symbol} {side}: aviso 1H enviado.")
+        return
 
-    side = sequence["side"]
-    direction = sequence["direction"]
-
-    # ETAPA 2: buscar si alguna vela 5M posterior al aviso 1H alcanzó el umbral.
+    # ETAPA 2: solo consultar RSI 5M.
     if stage == 1:
+        m5 = get_candles(symbol, "5m", 250)
+        rsi5m_series = rsi_values(m5)
         m5_candle, m5_rsi_at_hit = find_threshold_candle(
             candles=m5,
             rsi_series=rsi5m_series,
@@ -320,38 +339,36 @@ def process_symbol(symbol, state):
             after_close_ms=sequence["h1_close_ms"],
             last_checked_close_ms=sequence.get("last_m5_checked_ms", 0),
             threshold=sequence["threshold_5m"],
-            direction=direction,
+            direction=sequence["direction"],
         )
-
-        latest_m5_close_ms = candle_close_time(m5[-1], "5m")
         sequence["last_m5_checked_ms"] = max(
             sequence.get("last_m5_checked_ms", 0),
-            latest_m5_close_ms,
+            candle_close_time(m5[-1], "5m"),
         )
 
         if m5_candle is not None:
             m5_close_ms = candle_close_time(m5_candle, "5m")
-
+            side = sequence["side"]
             telegram_message(
                 f"PARFAN | AVISO 2/3 - {side}\n"
                 f"{symbol}\n"
-                f"RSI 1H actual: {rsi1h:.2f}\n"
                 f"RSI 5M al alcanzar el umbral: {m5_rsi_at_hit:.2f}\n"
                 f"Umbral RSI 5M: {'75 o más' if side == 'SHORT' else '25 o menos'}\n"
                 "Segundo filtro activado. Esperando RSI 1M."
             )
-
             sequence.update({
                 "stage": 2,
                 "m5_close_ms": m5_close_ms,
                 "last_m1_checked_ms": m5_close_ms,
             })
-            state[sequence_key] = sequence
-            stage = 2
             print(f"{symbol} {side}: aviso 5M enviado.")
+        state[sequence_key] = sequence
+        return
 
-    # ETAPA 3: buscar cualquier vela 1M posterior al aviso 5M que toque el umbral.
+    # ETAPA 3: solo consultar RSI 1M.
     if stage == 2:
+        m1 = get_candles(symbol, "1m", 250)
+        rsi1m_series = rsi_values(m1)
         m1_candle, m1_rsi_at_hit = find_threshold_candle(
             candles=m1,
             rsi_series=rsi1m_series,
@@ -359,39 +376,33 @@ def process_symbol(symbol, state):
             after_close_ms=sequence["m5_close_ms"],
             last_checked_close_ms=sequence.get("last_m1_checked_ms", 0),
             threshold=sequence["threshold_1m"],
-            direction=direction,
+            direction=sequence["direction"],
         )
-
-        latest_m1_close_ms = candle_close_time(m1[-1], "1m")
         sequence["last_m1_checked_ms"] = max(
             sequence.get("last_m1_checked_ms", 0),
-            latest_m1_close_ms,
+            candle_close_time(m1[-1], "1m"),
         )
 
         if m1_candle is not None:
+            side = sequence["side"]
             local_time = datetime.fromtimestamp(
                 candle_close_time(m1_candle, "1m") / 1000,
                 LOCAL_TZ,
             ).strftime("%d/%m/%Y %H:%M ART")
-
             telegram_message(
                 f"PARFAN | AVISO 3/3 - {side}\n"
                 f"{symbol}\n"
-                f"RSI 1H actual: {rsi1h:.2f}\n"
-                f"RSI 5M actual: {rsi5m:.2f}\n"
                 f"RSI 1M al alcanzar el umbral: {m1_rsi_at_hit:.2f}\n"
                 f"Umbral RSI 1M: {'70 o más' if side == 'SHORT' else '30 o menos'}\n"
                 f"Precio de cierre: {m1_candle['close']:.8g} USDT\n"
                 f"Hora: {local_time}\n"
                 "Secuencia completa. Aviso informativo: no se ejecutan órdenes."
             )
-
             sequence["stage"] = 3
             sequence["m1_close_ms"] = candle_close_time(m1_candle, "1m")
-            state[sequence_key] = sequence
             print(f"{symbol} {side}: secuencia completa; aviso 1M enviado.")
-
-    state[sequence_key] = sequence
+        state[sequence_key] = sequence
+        return
 
 
 def main():
@@ -431,4 +442,4 @@ def main():
 
 if __name__ == "__main__":
     main()
-            
+        
