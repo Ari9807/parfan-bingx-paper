@@ -26,7 +26,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: BTC-USDT-1M-90-DIAS
-          path: data/btc_usdt_1m_90d.csv
+          path: data/btc_usdt_1m_9d.csv
           if-no-files-found: error
           retention-days: 7
           
