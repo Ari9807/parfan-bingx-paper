@@ -1,3 +1,4 @@
+
 import csv
 import json
 import time
@@ -11,8 +12,9 @@ ENDPOINT = "/openApi/swap/v3/quote/klines"
 SYMBOL = "BTC-USDT"
 INTERVAL = "5m"
 DAYS = 90
-LIMIT = 1440
+
 CANDLE_MS = 5 * 60 * 1000
+CHUNK_SIZE = 500
 OUTPUT_FILE = "btc_usdt_5m_90d.csv"
 
 
@@ -22,10 +24,11 @@ def get_klines(start_ms, end_ms):
         "interval": INTERVAL,
         "startTime": start_ms,
         "endTime": end_ms,
-        "limit": LIMIT,
+        "limit": CHUNK_SIZE,
     }
 
     url = BASE_URL + ENDPOINT + "?" + urllib.parse.urlencode(params)
+
     request = urllib.request.Request(
         url,
         headers={"User-Agent": "ParfanTradingEngine/1.0"}
@@ -36,8 +39,7 @@ def get_klines(start_ms, end_ms):
 
     if result.get("code") != 0:
         raise RuntimeError(
-            f"BingX devolvió un error: {result.get('code')} - "
-            f"{result.get('msg')}"
+            f"Error BingX: {result.get('code')} - {result.get('msg')}"
         )
 
     return result.get("data", [])
@@ -45,64 +47,87 @@ def get_klines(start_ms, end_ms):
 
 def main():
     now = datetime.now(timezone.utc)
-    end_time = int(now.timestamp() * 1000)
-    start_time = int((now - timedelta(days=DAYS)).timestamp() * 1000)
+    end_ms = int(now.timestamp() * 1000)
 
-    # Excluimos la vela que todavía se está formando.
-    end_time = (end_time // CANDLE_MS) * CANDLE_MS - 1
+    # Última vela de 5 minutos completamente cerrada.
+    end_ms = (end_ms // CANDLE_MS) * CANDLE_MS - 1
+
+    start_ms = int(
+        (now - timedelta(days=DAYS)).timestamp() * 1000
+    )
+
+    # Alinear el inicio con una apertura de vela.
+    start_ms = ((start_ms + CANDLE_MS - 1) // CANDLE_MS) * CANDLE_MS
 
     candles = {}
-    cursor = start_time
-    request_count = 0
+    cursor = start_ms
+    requests_count = 0
 
-    print(f"Descargando {SYMBOL}, intervalo {INTERVAL}")
-    print(f"Desde: {datetime.fromtimestamp(start_time / 1000, timezone.utc)}")
-    print(f"Hasta: {datetime.fromtimestamp(end_time / 1000, timezone.utc)}")
+    print("PARFAN TRADING ENGINE")
+    print("Descargando historial de BTC-USDT")
+    print("Temporalidad:", INTERVAL)
+    print("Período:", DAYS, "días")
 
-    while cursor <= end_time:
-        batch_end = min(
-            end_time,
-            cursor + (LIMIT * CANDLE_MS) - 1
+    while cursor <= end_ms:
+        chunk_end = min(
+            end_ms,
+            cursor + CHUNK_SIZE * CANDLE_MS - 1
         )
 
-        batch = get_klines(cursor, batch_end)
-        request_count += 1
+        batch = get_klines(cursor, chunk_end)
+        requests_count += 1
 
         for candle in batch:
-            candle_time = int(candle["time"])
-            candles[candle_time] = {
-                "time": candle_time,
-                "open": float(candle["open"]),
-                "high": float(candle["high"]),
-                "low": float(candle["low"]),
-                "close": float(candle["close"]),
-                "volume": float(candle["volume"]),
-            }
+            timestamp = int(candle["time"])
+
+            if cursor <= timestamp <= chunk_end:
+                candles[timestamp] = {
+                    "time": timestamp,
+                    "open": float(candle["open"]),
+                    "high": float(candle["high"]),
+                    "low": float(candle["low"]),
+                    "close": float(candle["close"]),
+                    "volume": float(candle["volume"]),
+                }
 
         print(
-            f"Consulta {request_count}: "
-            f"{len(batch)} velas recibidas. "
-            f"Total acumulado: {len(candles)}"
+            f"Consulta {requests_count}: "
+            f"{len(batch)} recibidas | "
+            f"{len(candles)} acumuladas"
         )
 
-        # Avanza al siguiente bloque de tiempo.
-        cursor = batch_end + 1
+        cursor = chunk_end + 1
         time.sleep(1.1)
-
-        if not batch and cursor <= end_time:
-            print("No se recibieron más velas. Se detiene la descarga.")
-            break
 
     ordered = [candles[t] for t in sorted(candles)]
 
     if not ordered:
-        raise RuntimeError("No se descargaron velas. Revisá la respuesta de BingX.")
+        raise RuntimeError("BingX no devolvió velas.")
+
+    # Comprobar que no haya intervalos faltantes.
+    expected = list(range(start_ms, end_ms + 1, CANDLE_MS))
+    missing = [t for t in expected if t not in candles]
+
+    if missing:
+        examples = [
+            datetime.fromtimestamp(t / 1000, timezone.utc).isoformat()
+            for t in missing[:10]
+        ]
+
+        raise RuntimeError(
+            f"Historial incompleto: faltan {len(missing)} velas. "
+            f"Ejemplos: {examples}. No se generó un CSV válido."
+        )
 
     with open(OUTPUT_FILE, "w", newline="", encoding="utf-8") as file:
         writer = csv.DictWriter(
             file,
-            fieldnames=["time", "open", "high", "low", "close", "volume"]
+            fieldnames=[
+                "time", "open", "high",
+                "low", "close", "volume"
+            ]
         )
+
         writer.writeheader()
 
         for candle in ordered:
@@ -111,14 +136,17 @@ def main():
                 candle["time"] / 1000,
                 timezone.utc
             ).isoformat()
+
             writer.writerow(row)
 
-    print("\nDESCARGA FINALIZADA")
-    print(f"Velas guardadas: {len(ordered)}")
-    print(f"Archivo generado: {OUTPUT_FILE}")
-    print(f"Consultas realizadas: {request_count}")
+    print("\nDESCARGA COMPLETADA")
+    print("Velas guardadas:", len(ordered))
+    print("Velas esperadas:", len(expected))
+    print("Velas faltantes:", len(missing))
+    print("Consultas realizadas:", requests_count)
+    print("Archivo:", OUTPUT_FILE)
 
 
 if __name__ == "__main__":
     main()
-                        
+    
