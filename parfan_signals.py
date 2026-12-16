@@ -53,7 +53,7 @@ VOLUME_LOOKBACK = 20
 LOCAL_TZ = timezone(timedelta(hours=-3))
 INTERVAL_MS = {"1m": 60_000, "5m": 300_000, "1h": 3_600_000}
 LAST_REQUEST_TIME = 0.0
-REQUEST_INTERVAL_SECONDS = 5.0
+REQUEST_INTERVAL_SECONDS = 8.0
 MAX_REQUEST_ATTEMPTS = 4
 
 
@@ -113,7 +113,7 @@ def http_json(url):
                 f"{error_text}. Se agotaron los reintentos."
             )
 
-        delay = 20 * (2 ** attempt)
+        delay = 30 * (2 ** attempt)
 
         if retry_after:
             try:
