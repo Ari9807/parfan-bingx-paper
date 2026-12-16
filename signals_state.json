@@ -3,8 +3,6 @@
   "telegram_test_sent": true,
   "demo_btc_sent": true,
   "ETH-USDT_sequence": {
-    "stage": 2,
-    "side": "LONG",
-    "signal_time_ms": 1797438900000
+    "stage": 0
   }
 }
