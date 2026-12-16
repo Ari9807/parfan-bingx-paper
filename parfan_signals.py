@@ -26,9 +26,11 @@ from matplotlib.patches import Rectangle, FancyBboxPatch
 from matplotlib import patheffects
 
 # ---------------- CONFIGURACIÓN ----------------
+
 SYMBOLS = [
-    "BTC-USDT", "ETH-USDT", "XRP-USDT", "SOL-USDT",
-    "LINK-USDT", "ADA-USDT", "AVAX-USDT",
+    "BTC-USDT", "ETH-USDT", "BNB-USDT", "XRP-USDT",
+    "SOL-USDT", "LINK-USDT", "ADA-USDT", "AVAX-USDT",
+    "DOGE-USDT", "HYPE-USDT", "ZEC-USDT", "TAO-USDT",
 ]
 BASE_URL = "https://open-api.bingx.com"
 KLINES_PATH = "/openApi/swap/v3/quote/klines"
