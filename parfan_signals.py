@@ -1009,4 +1009,4 @@ def send_signal(
         f"{symbol}\n"
         f"Entrada sugerida: {levels['entry']:.8g} USDT\n"
         f"Stop Loss: {levels['stop']:.8g} USDT\n"
-        f"Take Profit: {levels['target']
+        f"Take Profit: {levels['target']}"
