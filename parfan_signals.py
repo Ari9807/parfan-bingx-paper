@@ -14,7 +14,7 @@ from matplotlib.patches import Rectangle
 # PARFAN TRADING ENGINE
 # SOLO ALERTAS. NO EJECUTA OPERACIONES.
 
-SYMBOLS = ["BTC-USDT", "ETH-USDT", "XRP-USDT"]
+SYMBOLS = ["BTC-USDT", "ETH-USDT", "XRP-USDT", "SOL-USDT", "LINK-USDT", "ADA-USDT", "AVAX-USDT"]
 
 BASE_URL = "https://open-api.bingx.com"
 KLINES_PATH = "/openApi/swap/v3/quote/klines"
