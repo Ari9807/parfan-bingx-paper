@@ -9,16 +9,21 @@
     "stage": 1,
     "side": "SHORT",
     "h1_close_ms": 1797487200000,
-    "last_m5_checked_ms": 1797508200000,
+    "last_m5_checked_ms": 1797510000000,
     "threshold_5m": 75.0,
     "rsi1h": 78.00139735821965
   },
   "ADA-USDT_sequence": {
+    "stage": 2,
+    "side": "SHORT",
+    "signal_time_ms": 1797508800000
+  },
+  "AVAX-USDT_sequence": {
     "stage": 1,
     "side": "SHORT",
-    "h1_close_ms": 1797501600000,
-    "last_m5_checked_ms": 1797508200000,
+    "h1_close_ms": 1797508800000,
+    "last_m5_checked_ms": 1797508800000,
     "threshold_5m": 75.0,
-    "rsi1h": 78.2258082217973
+    "rsi1h": 77.48024891705724
   }
 }
