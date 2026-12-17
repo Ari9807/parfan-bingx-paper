@@ -9,8 +9,16 @@
     "stage": 1,
     "side": "SHORT",
     "h1_close_ms": 1797487200000,
-    "last_m5_checked_ms": 1797498900000,
+    "last_m5_checked_ms": 1797501600000,
     "threshold_5m": 75.0,
     "rsi1h": 78.00139735821965
+  },
+  "ADA-USDT_sequence": {
+    "stage": 1,
+    "side": "SHORT",
+    "h1_close_ms": 1797501600000,
+    "last_m5_checked_ms": 1797501600000,
+    "threshold_5m": 75.0,
+    "rsi1h": 78.2258082217973
   }
 }
