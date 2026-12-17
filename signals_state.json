@@ -8,7 +8,12 @@
     "signal_time_ms": 1797527100000
   },
   "LINK-USDT_sequence": {
-    "stage": 0
+    "stage": 1,
+    "side": "SHORT",
+    "h1_close_ms": 1797537600000,
+    "last_m5_checked_ms": 1797537600000,
+    "threshold_5m": 75.0,
+    "rsi1h": 75.45928649733979
   },
   "ADA-USDT_sequence": {
     "stage": 0
@@ -17,14 +22,12 @@
     "stage": 1,
     "side": "SHORT",
     "h1_close_ms": 1797508800000,
-    "last_m5_checked_ms": 1797536700000,
+    "last_m5_checked_ms": 1797538500000,
     "threshold_5m": 75.0,
     "rsi1h": 77.48024891705724
   },
   "DOGE-USDT_sequence": {
-    "stage": 2,
-    "side": "SHORT",
-    "signal_time_ms": 1797527100000
+    "stage": 0
   },
   "SOL-USDT_sequence": {
     "stage": 0
