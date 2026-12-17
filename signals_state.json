@@ -3,12 +3,9 @@
   "telegram_test_sent": true,
   "demo_btc_sent": true,
   "ETH-USDT_sequence": {
-    "stage": 1,
+    "stage": 2,
     "side": "SHORT",
-    "h1_close_ms": 1797526800000,
-    "last_m5_checked_ms": 1797526800000,
-    "threshold_5m": 75.0,
-    "rsi1h": 76.34116645835678
+    "signal_time_ms": 1797527100000
   },
   "LINK-USDT_sequence": {
     "stage": 2,
@@ -22,21 +19,16 @@
     "stage": 1,
     "side": "SHORT",
     "h1_close_ms": 1797508800000,
-    "last_m5_checked_ms": 1797528000000,
+    "last_m5_checked_ms": 1797530100000,
     "threshold_5m": 75.0,
     "rsi1h": 77.48024891705724
   },
   "DOGE-USDT_sequence": {
-    "stage": 1,
-    "side": "SHORT",
-    "h1_close_ms": 1797526800000,
-    "last_m5_checked_ms": 1797526800000,
-    "threshold_5m": 75.0,
-    "rsi1h": 77.1797086272949
-  },
-  "SOL-USDT_sequence": {
     "stage": 2,
     "side": "SHORT",
-    "signal_time_ms": 1797527400000
+    "signal_time_ms": 1797527100000
+  },
+  "SOL-USDT_sequence": {
+    "stage": 0
   }
 }
