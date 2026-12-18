@@ -662,6 +662,23 @@ def main():
     if errors:
         telegram_message("PARFAN | ERRORES DE ANÁLISIS\n" + "\n".join(errors))
 
+def test_telegram_photo():
+    fig, ax = plt.subplots(figsize=(8, 12), facecolor=BG)
+    ax.set_facecolor(BG)
+    ax.text(0.5, 0.65, "PARFAN", color=WHITE,
+            fontsize=30, fontweight="bold", ha="center")
+    ax.text(0.5, 0.50, "PRUEBA DE IMAGEN", color=CYAN,
+            fontsize=20, ha="center")
+    ax.text(0.5, 0.35, "Telegram conectado correctamente",
+            color=WHITE, fontsize=12, ha="center")
+    ax.axis("off")
+    fig.savefig(CHART_FILE, dpi=120, facecolor=BG)
+    plt.close(fig)
 
+    telegram_request(
+        "sendPhoto",
+        {"caption": "PARFAN | Prueba de imagen. Sin señal operativa."},
+        CHART_FILE
+)
 if __name__ == "__main__":
-    main()
+    test_telegram_photo()
