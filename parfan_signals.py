@@ -31,6 +31,9 @@ SYMBOLS = [
     "BTC-USDT", "ETH-USDT", "BNB-USDT", "XRP-USDT",
     "SOL-USDT", "LINK-USDT", "ADA-USDT", "AVAX-USDT",
     "DOGE-USDT", "HYPE-USDT", "ZEC-USDT", "TAO-USDT",
+    "LTC-USDT", "ENA-USDT", "WLD-USDT", "NEAR-USDT",
+    "AAVE-USDT", "SUI-USDT", "STRK-USDT", "XAUT-USDT",
+    "ARB-USDT", "INJ-USDT"
 ]
 BASE_URL = "https://open-api.bingx.com"
 KLINES_PATH = "/openApi/swap/v3/quote/klines"
