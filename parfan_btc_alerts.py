@@ -72,10 +72,9 @@ def fetch(url):
             time.sleep(10 * (attempt + 1))
 
 
-def translate_to_spanish(text):
-        """Traduce el titular al español."""
-       time.sleep(3)
-    url = "https://translate.googleapis.com/translate_a/single?" + urllib.parse.urlencode({
+    """Traduce el titular al español. Si falla, no envía el titular en inglés."""
+    time.sleep(3)
+        url = "https://translate.googleapis.com/translate_a/single?" + urllib.parse.urlencode({
         "client": "gtx",
         "sl": "auto",
         "tl": "es",
