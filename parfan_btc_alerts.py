@@ -9,7 +9,7 @@ import time
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
-from datetime import timezone
+from datetime import timezone, timedelta
 from email.utils import parsedate_to_datetime
 from PIL import Image, ImageDraw, ImageFont
 
@@ -93,7 +93,10 @@ def format_date(value):
         date = parsedate_to_datetime(value)
         if date.tzinfo is None:
             date = date.replace(tzinfo=timezone.utc)
-        return date.strftime("%d/%m/%Y - %H:%M UTC")
+
+        argentina = date.astimezone(timezone(timedelta(hours=-3)))
+        return argentina.strftime("%d/%m/%Y - %H:%M ART")
+
     except Exception:
         return "Fecha no informada"
 
