@@ -540,7 +540,22 @@ def main():
 
                 if not matches:
                     continue
+                confirmed_events = [
+                    "raised rates", "raises rates", "cut rates",
+                    "cuts rates", "approved", "approves",
+                    "rejected", "rejects", "banned", "bans",
+                    "halted", "halts", "launched", "launches",
+                    "announced", "announces", "filed",
+                    "surged", "plunged", "crashed",
+                    "liquidated", "sold", "bought",
+                    "transferred", "record high", "record low",
+                    "subió", "subieron", "aprobada", "aprobó",
+                    "rechazó", "anunció", "prohibió",
+                    "cayó", "desplomó", "alcanzó",
+                ]
 
+                if not any(event in text for event in confirmed_events):
+                    continue
                 source_element = item.find("source")
 
                 source = (
