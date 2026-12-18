@@ -73,7 +73,8 @@ def fetch(url):
 
 
 def translate_to_spanish(text):
-    """Traduce el titular. Si falla, no envía el titular en inglés."""
+        """Traduce el titular al español."""
+       time.sleep(3)
     url = "https://translate.googleapis.com/translate_a/single?" + urllib.parse.urlencode({
         "client": "gtx",
         "sl": "auto",
