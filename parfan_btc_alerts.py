@@ -59,10 +59,17 @@ EXCLUDE = [
 def fetch(url):
     request = urllib.request.Request(
         url,
-        headers={"User-Agent": "BitcoinAlerts/1.0"}
+        headers={"User-Agent": "Mozilla/5.0"}
     )
-    with urllib.request.urlopen(request, timeout=25) as response:
-        return response.read()
+
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(request, timeout=25) as response:
+                return response.read()
+        except Exception:
+            if attempt == 2:
+                raise
+            time.sleep(10 * (attempt + 1))
 
 
 def translate_to_spanish(text):
