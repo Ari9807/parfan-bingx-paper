@@ -681,4 +681,4 @@ def test_telegram_photo():
         CHART_FILE
 )
 if __name__ == "__main__":
-    ()
+    main()
