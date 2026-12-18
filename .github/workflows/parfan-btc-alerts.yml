@@ -1,0 +1,42 @@
+name: Parfan BTC Alerts
+
+on:
+  schedule:
+    - cron: "0 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: parfan-btc-alerts
+  cancel-in-progress: false
+
+jobs:
+  alerts:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Ejecutar monitor de noticias BTC
+        env:
+          BTC_TELEGRAM_TOKEN: ${{ secrets.BTC_TELEGRAM_TOKEN }}
+          BTC_TELEGRAM_CHAT_ID: ${{ secrets.BTC_TELEGRAM_CHAT_ID }}
+        run: python parfan_btc_alerts.py
+
+      - name: Guardar noticias ya notificadas
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add btc_alerts_state.json
+          git diff --cached --quiet || git commit -m "Actualizar estado Parfan BTC Alerts"
+          git pull --rebase origin main
+          git push
