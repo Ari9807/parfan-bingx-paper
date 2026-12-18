@@ -571,7 +571,7 @@ def main():
                     else "Fuente no informada"
                 )
 
-                                try:
+                try:
                     translated_title = translate_to_spanish(title)
                 except Exception as error:
                     print(f"No se pudo traducir el titular: {error}")
