@@ -571,11 +571,11 @@ def main():
                     else "Fuente no informada"
                 )
 
-                try:
+                                try:
                     translated_title = translate_to_spanish(title)
                 except Exception as error:
-                    print(f"Se omitió un titular sin traducir: {error}")
-                    continue
+                    print(f"No se pudo traducir el titular: {error}")
+                    translated_title = title
 
                 new_items.append({
                     "key": link,
