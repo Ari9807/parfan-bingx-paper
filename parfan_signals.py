@@ -299,136 +299,186 @@ def add_panel(ax, x, y, w, h, title=None):
 
 
 # ---------------- TARJETA GRÁFICA ----------------
+
 def make_chart(symbol, side, candles, levels, rsi1h, rsi5m, rsi1m,
                buy_pct, sell_pct, activity, plus_di, minus_di, adx):
     view = candles[-42:]
-    fig = plt.figure(figsize=(14, 12), facecolor=BG)
+    side_color = RED if side == "SHORT" else GREEN
+    side_label = "▼  SHORT" if side == "SHORT" else "▲  LONG"
+
+    fig = plt.figure(figsize=(9, 16), facecolor=BG)
     ax = fig.add_axes([0, 0, 1, 1])
     ax.set_facecolor(BG)
     ax.set_xlim(0, 1)
     ax.set_ylim(0, 1)
     ax.axis("off")
 
-    # Marco exterior y cabecera
-    ax.add_patch(FancyBboxPatch((0.012, 0.012), 0.976, 0.976,
-        boxstyle="round,pad=0.008,rounding_size=0.025",
-        transform=ax.transAxes, facecolor=BG, edgecolor=BLUE, linewidth=2.0))
-    ax.text(0.045, 0.952, "PARFAN", color=WHITE, fontsize=28,
-            fontweight="bold", transform=ax.transAxes,
-            path_effects=[patheffects.withStroke(linewidth=2, foreground="#526779")])
-    ax.text(0.048, 0.918, "T R A D I N G   E N G I N E", color=CYAN,
-            fontsize=10, transform=ax.transAxes)
-    ax.text(0.955, 0.946, "SEÑAL CONFIRMADA", color=WHITE, fontsize=16,
-            fontweight="bold", ha="right", transform=ax.transAxes)
-    ax.text(0.955, 0.914, "RSI 1H + RSI 5M  ✓", color=CYAN, fontsize=13,
-            fontweight="bold", ha="right", transform=ax.transAxes)
+    def card(x, y, w, h, color=BLUE):
+        ax.add_patch(FancyBboxPatch(
+            (x, y), w, h,
+            boxstyle="round,pad=0.008,rounding_size=0.018",
+            transform=ax.transAxes,
+            facecolor=PANEL, edgecolor=color,
+            linewidth=1.5, alpha=0.98
+        ))
 
-    # Panel de instrumento y niveles
-    side_color = RED if side == "SHORT" else GREEN
-    ax.text(0.045, 0.858, symbol, color=WHITE, fontsize=23,
-            fontweight="bold", transform=ax.transAxes)
-    ax.text(0.047, 0.827, "Futuros perpetuos (BingX)", color=MUTED,
-            fontsize=11, transform=ax.transAxes)
-    ax.text(0.047, 0.775, side, color=side_color, fontsize=24,
-            fontweight="bold", transform=ax.transAxes)
-    ax.text(0.047, 0.733, f"Entrada:       {fmt_price(levels['entry'])} USDT",
-            color=WHITE, fontsize=12, transform=ax.transAxes)
-    ax.text(0.047, 0.698, f"Stop Loss:     {fmt_price(levels['stop'])} USDT",
-            color=RED, fontsize=12, transform=ax.transAxes)
-    ax.text(0.047, 0.663, f"Take Profit:   {fmt_price(levels['target'])} USDT",
-            color=GREEN, fontsize=12, transform=ax.transAxes)
-    ax.text(0.047, 0.620, "Riesgo/Beneficio:  1 : 4", color=WHITE,
-            fontsize=11, transform=ax.transAxes)
-    ax.text(0.047, 0.585, "Riesgo por operación:  0,5%", color=CYAN,
-            fontsize=11, fontweight="bold", transform=ax.transAxes)
+    def txt(x, y, value, size=12, color=WHITE, bold=False,
+            align="left"):
+        ax.text(x, y, value, transform=ax.transAxes,
+                color=color, fontsize=size,
+                fontweight="bold" if bold else "normal",
+                ha=align, va="center")
 
-    # Gráfico de velas
-    chart = fig.add_axes([0.405, 0.565, 0.55, 0.285])
+    # Encabezado
+    card(0.04, 0.925, 0.92, 0.055, CYAN)
+    txt(0.50, 0.952, "SEÑAL CONFIRMADA  ✓", 21, WHITE, True, "center")
+    txt(0.50, 0.902, "RSI 1H + RSI 5M", 19, CYAN, True, "center")
+
+    # Símbolo
+    card(0.04, 0.835, 0.92, 0.055, BLUE)
+    txt(0.50, 0.865, symbol, 27, WHITE, True, "center")
+    txt(0.50, 0.843, "FUTUROS PERPETUOS", 11, MUTED, False, "center")
+
+    # Dirección
+    card(0.12, 0.765, 0.76, 0.060, side_color)
+    txt(0.50, 0.795, side_label, 34, side_color, True, "center")
+
+    # Niveles de operación
+    card(0.04, 0.690, 0.48, 0.065, CYAN)
+    txt(0.09, 0.730, "ENTRADA", 15, WHITE, True)
+    txt(0.09, 0.704, f"{levels['entry']:.3f}", 27, WHITE, True)
+    txt(0.45, 0.704, "USDT", 11, WHITE, True, "right")
+
+    card(0.04, 0.610, 0.48, 0.065, RED)
+    txt(0.09, 0.650, "STOP LOSS", 15, RED, True)
+    txt(0.09, 0.624, f"{levels['stop']:.3f}", 27, WHITE, True)
+    txt(0.45, 0.624, "USDT", 11, WHITE, True, "right")
+
+    card(0.04, 0.530, 0.48, 0.065, GREEN)
+    txt(0.09, 0.570, "TAKE PROFIT", 15, GREEN, True)
+    txt(0.09, 0.544, f"{levels['target']:.3f}", 27, WHITE, True)
+    txt(0.45, 0.544, "USDT", 11, WHITE, True, "right")
+
+    # Gráfico de velas y EMA
+    card(0.55, 0.530, 0.41, 0.225, CYAN)
+    chart = fig.add_axes([0.585, 0.565, 0.34, 0.145])
     chart.set_facecolor("#030a12")
+
     for spine in chart.spines.values():
         spine.set_color("#16415d")
-    chart.grid(color="#183044", alpha=0.48, linewidth=0.6)
+
+    chart.grid(color="#183044", alpha=0.45, linewidth=0.6)
     x = list(range(len(view)))
     width = 0.58
-    for i, c in enumerate(view):
-        up = c["close"] >= c["open"]
+
+    for i, candle in enumerate(view):
+        up = candle["close"] >= candle["open"]
         color = "#10c994" if up else "#f0444d"
-        lower = min(c["open"], c["close"])
-        height = max(abs(c["close"] - c["open"]), levels["entry"] * 0.000002)
-        chart.vlines(i, c["low"], c["high"], color=color, linewidth=1.0)
-        chart.add_patch(Rectangle((i - width/2, lower), width, height,
-                                  facecolor=color, edgecolor=color, linewidth=0.5))
+        lower = min(candle["open"], candle["close"])
+        height = max(
+            abs(candle["close"] - candle["open"]),
+            levels["entry"] * 0.000002
+        )
+        chart.vlines(i, candle["low"], candle["high"],
+                     color=color, linewidth=1.0)
+        chart.add_patch(Rectangle(
+            (i - width / 2, lower), width, height,
+            facecolor=color, edgecolor=color, linewidth=0.5
+        ))
+
     closes = [c["close"] for c in candles]
     e8 = ema_series(closes, EMA_FAST)[-len(view):]
     e13 = ema_series(closes, EMA_SLOW)[-len(view):]
-    chart.plot(x, e8, color=BLUE, linewidth=1.7, label="EMA 8")
+
+    chart.plot(x, e8, color=CYAN, linewidth=1.7, label="EMA 8")
     chart.plot(x, e13, color=ORANGE, linewidth=1.7, label="EMA 13")
-    chart.axhline(levels["entry"], color=WHITE, linestyle="--", linewidth=1.2)
-    chart.axhline(levels["stop"], color=RED, linestyle="--", linewidth=1.2)
-    chart.axhline(levels["target"], color=GREEN, linestyle="--", linewidth=1.2)
-    chart.tick_params(colors=MUTED, labelsize=7)
+    chart.tick_params(colors=MUTED, labelsize=6)
     chart.set_xticks([])
     chart.set_yticklabels([])
-    chart.legend(loc="upper left", fontsize=8, facecolor="#071522",
-                 labelcolor=WHITE, framealpha=0.8)
+    chart.legend(loc="upper left", fontsize=7,
+                 facecolor="#071522", labelcolor=WHITE,
+                 framealpha=0.8)
 
-    # Paneles inferiores
-    add_panel(ax, 0.035, 0.405, 0.29, 0.125, "RSI (14)")
-    ax.text(0.055, 0.475, f"1H:  {rsi1h:.1f}", color=WHITE, fontsize=13,
-            fontweight="bold", transform=ax.transAxes)
-    ax.text(0.055, 0.438, f"5M:  {rsi5m:.1f}", color=WHITE, fontsize=13,
-            fontweight="bold", transform=ax.transAxes)
-    ax.text(0.205, 0.475, "Sobrecompra" if side == "SHORT" else "Sobreventa",
-            color=RED if side == "SHORT" else GREEN, fontsize=9,
-            transform=ax.transAxes)
-    ax.text(0.205, 0.438, "Confirmado", color=CYAN, fontsize=9,
-            transform=ax.transAxes)
+    # Riesgo y beneficio
+    card(0.55, 0.455, 0.41, 0.055, ORANGE)
+    txt(0.755, 0.492, "RIESGO / BENEFICIO", 13, WHITE, True, "center")
+    txt(0.755, 0.468, "1 : 4", 25, ORANGE, True, "center")
 
-    add_panel(ax, 0.355, 0.405, 0.29, 0.125, "ADX + DMI (14)")
-    strength = "Débil" if adx < 20 else ("En desarrollo" if adx < 25 else "Fuerte")
-    dominant = "Compradores" if plus_di > minus_di else "Vendedores"
-    ax.text(0.375, 0.475, f"ADX: {adx:.1f} ({strength})", color=WHITE,
-            fontsize=12, transform=ax.transAxes)
-    ax.text(0.375, 0.438, f"+DI: {plus_di:.1f}    -DI: {minus_di:.1f}",
-            color=WHITE, fontsize=11, transform=ax.transAxes)
-    ax.text(0.375, 0.412, f"Dominio: {dominant}", color=RED if minus_di > plus_di else GREEN,
-            fontsize=9, transform=ax.transAxes)
+    card(0.55, 0.390, 0.41, 0.045, CYAN)
+    txt(0.755, 0.412, "RIESGO POR OPERACIÓN: 0,5%",
+        12, CYAN, True, "center")
 
-    add_panel(ax, 0.675, 0.405, 0.29, 0.125, "VOLUMEN ESTIMADO")
-    ax.text(0.695, 0.475, f"Comprador: {buy_pct:.1f}%", color=GREEN,
-            fontsize=11, transform=ax.transAxes)
-    ax.text(0.695, 0.438, f"Vendedor:  {sell_pct:.1f}%", color=RED,
-            fontsize=11, transform=ax.transAxes)
-    ax.text(0.695, 0.412, f"Actividad: {activity}", color=WHITE,
-            fontsize=9, transform=ax.transAxes)
+    # Indicadores
+    card(0.04, 0.270, 0.29, 0.095, CYAN)
+    txt(0.185, 0.342, "RSI (14)", 15, WHITE, True, "center")
+    txt(0.075, 0.312, f"1H: {rsi1h:.1f}", 17, CYAN, True)
+    txt(0.075, 0.285, f"5M: {rsi5m:.1f}", 17, CYAN, True)
 
-    # Análisis automático
-    add_panel(ax, 0.035, 0.205, 0.93, 0.16, "ANÁLISIS")
+    card(0.355, 0.270, 0.29, 0.095, CYAN)
+    strength = "DÉBIL" if adx < 20 else (
+        "EN DESARROLLO" if adx < 25 else "FUERTE"
+    )
+    dominant = "COMPRADORES" if plus_di > minus_di else "VENDEDORES"
+    txt(0.50, 0.342, f"ADX: {adx:.1f}", 15, WHITE, True, "center")
+    txt(0.50, 0.312, strength, 12, CYAN, True, "center")
+    txt(0.50, 0.285, f"+DI {plus_di:.1f} / -DI {minus_di:.1f}",
+        11, WHITE, True, "center")
+
+    card(0.67, 0.270, 0.29, 0.095, CYAN)
+    txt(0.815, 0.342, "VOLUMEN", 15, WHITE, True, "center")
+    txt(0.69, 0.312, f"COMPRA: {buy_pct:.1f}%",
+        12, GREEN, True)
+    txt(0.69, 0.285, f"VENTA: {sell_pct:.1f}%",
+        12, RED, True)
+
+    # Análisis
+    card(0.04, 0.105, 0.92, 0.140, CYAN)
+    txt(0.08, 0.222, "ANÁLISIS", 18, WHITE, True)
+
     if side == "SHORT":
         rsi_note = "Sobrecompra confirmada en 1H y 5M."
-        dmi_note = "Los vendedores dominan." if minus_di > plus_di else "El DMI todavía no confirma dominio vendedor."
-        pressure_note = "Compradores con baja participación estimada." if buy_pct < 40 else "La presión compradora estimada no es baja."
+        dmi_note = (
+            "El DMI confirma dominio vendedor."
+            if minus_di > plus_di
+            else "El DMI todavía no confirma dominio vendedor."
+        )
+        pressure_note = (
+            "Compradores con baja participación estimada."
+            if buy_pct < 40
+            else "La presión compradora estimada no es baja."
+        )
     else:
         rsi_note = "Sobreventa confirmada en 1H y 5M."
-        dmi_note = "Los compradores dominan." if plus_di > minus_di else "El DMI todavía no confirma dominio comprador."
-        pressure_note = "Vendedores con baja participación estimada." if sell_pct < 40 else "La presión vendedora estimada no es baja."
-    ax.text(0.055, 0.292, rsi_note, color=WHITE, fontsize=12, transform=ax.transAxes)
-    ax.text(0.055, 0.258, f"ADX {adx:.1f}: tendencia {strength.lower()}. {dmi_note}",
-            color=WHITE, fontsize=11, transform=ax.transAxes)
-    ax.text(0.055, 0.224, pressure_note, color=MUTED, fontsize=10,
-            transform=ax.transAxes)
+        dmi_note = (
+            "El DMI confirma dominio comprador."
+            if plus_di > minus_di
+            else "El DMI todavía no confirma dominio comprador."
+        )
+        pressure_note = (
+            "Vendedores con baja participación estimada."
+            if sell_pct < 40
+            else "La presión vendedora estimada no es baja."
+        )
 
-    # Aviso de ejecución manual
-    ax.text(0.045, 0.135, f"RSI 1M actual: {rsi1m:.1f}  |  Revisalo antes de decidir.",
-            color=CYAN, fontsize=12, fontweight="bold", transform=ax.transAxes)
-    ax.text(0.045, 0.085,
-            "La señal es informativa. El bot NO ejecuta órdenes ni calcula el tamaño real de posición.",
-            color=MUTED, fontsize=9, transform=ax.transAxes)
-    ax.text(0.955, 0.045, "PARFAN TRADING ENGINE", color=BLUE,
-            fontsize=10, ha="right", transform=ax.transAxes)
+    txt(0.08, 0.190, rsi_note, 12, WHITE)
+    txt(0.08, 0.160, f"ADX {adx:.1f}: tendencia {strength.lower()}.",
+        11, WHITE)
+    txt(0.08, 0.135, dmi_note, 10, WHITE)
+    txt(0.08, 0.115, pressure_note, 10, MUTED)
+
+    # RSI de un minuto
+    card(0.055, 0.045, 0.89, 0.040, CYAN)
+    txt(0.50, 0.065,
+        f"RSI 1M ACTUAL: {rsi1m:.1f}  |  REVISAR ANTES DE DECIDIR",
+        12, CYAN, True, "center")
+
+    txt(0.50, 0.020,
+        "Señal informativa. El bot NO ejecuta órdenes.",
+        9, MUTED, False, "center")
 
     fig.savefig(CHART_FILE, dpi=180, facecolor=BG)
     plt.close(fig)
+
                    # ---------------- TELEGRAM Y ESTADO ----------------
 def telegram_request(method, fields=None, photo_path=None):
     token = os.environ["TELEGRAM_BOT_TOKEN"].strip()
