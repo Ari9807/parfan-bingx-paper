@@ -1,6 +1,5 @@
-
 # -*- coding: utf-8 -*-
-"""Alertas Bitcoin: noticias en español con tarjetas visuales 3:4."""
+"""Alertas Bitcoin: hechos recientes y relevantes, enviados en tarjetas a Telegram."""
 
 import json
 import os
@@ -9,499 +8,233 @@ import time
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
-from datetime import timezone, timedelta
+from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
+from html import unescape
 from PIL import Image, ImageDraw, ImageFont
 
 TOKEN = os.environ["BTC_TELEGRAM_TOKEN"]
 CHAT_ID = os.environ["BTC_TELEGRAM_CHAT_ID"]
-
 STATE_FILE = "btc_alerts_state.json"
 IMAGE_FILE = "alerta_bitcoin.png"
+MAX_AGE_HOURS = 24
+MAX_PER_RUN = 8
+ART = timezone(timedelta(hours=-3))
 
 TOPICS = [
-    ("FED Y TASAS", "Federal Reserve FOMC interest rates Powell"),
-    ("INFLACIÓN CPI", "US CPI inflation consumer price index"),
-    ("ETF BITCOIN", "Bitcoin spot ETF flows inflows outflows"),
-    ("LIQUIDACIONES", "Bitcoin crypto market liquidation cascade"),
-    ("DÓLAR DXY", "US dollar index DXY sharp move"),
-    ("BALLENAS", "Bitcoin whale large transaction exchange transfer"),
-    ("FUNDING Y OPEN INTEREST", "Bitcoin funding rate open interest futures"),
-    ("REGULACIÓN", "Bitcoin cryptocurrency regulation SEC legislation"),
-    ("MINERÍA", "Bitcoin miners hashrate mining difficulty reserves"),
-    ("GEOPOLÍTICA Y NASDAQ", "geopolitical risk Nasdaq Bitcoin markets"),
+    ("FED Y TASAS", "Federal Reserve FOMC interest rates Powell",
+     ["federal reserve", "fed ", "fomc", "interest rate", "jerome powell", "reserva federal", "tasas de interés"]),
+    ("INFLACIÓN CPI", "US CPI inflation consumer price index",
+     ["cpi", "consumer price index", "us inflation", "inflation rate", "inflación", "índice de precios"]),
+    ("ETF BITCOIN", "Bitcoin spot ETF flows inflows outflows",
+     ["bitcoin etf", "spot bitcoin etf", "btc etf", "etf de bitcoin"]),
+    ("LIQUIDACIONES", "Bitcoin crypto market liquidation cascade",
+     ["bitcoin liquidation", "btc liquidation", "crypto liquidation", "liquidaciones de bitcoin", "liquidación de bitcoin"]),
+    ("DÓLAR DXY", "US dollar index DXY sharp move",
+     ["dxy", "dollar index", "us dollar index", "índice dólar"]),
+    ("BALLENAS", "Bitcoin whale large transaction exchange transfer",
+     ["bitcoin whale", "btc whale", "whale transaction", "bitcoin transfer", "ballena bitcoin", "ballenas bitcoin"]),
+    ("FUNDING Y OPEN INTEREST", "Bitcoin funding rate open interest futures",
+     ["bitcoin funding", "btc funding", "funding rate", "bitcoin open interest", "btc open interest", "interés abierto"]),
+    ("REGULACIÓN", "Bitcoin cryptocurrency regulation SEC legislation",
+     ["bitcoin regulation", "crypto regulation", "sec bitcoin", "sec crypto", "bitcoin legislation", "regulación bitcoin", "regulación cripto"]),
+    ("MINERÍA", "Bitcoin miners hashrate mining difficulty reserves",
+     ["bitcoin miner", "bitcoin mining", "btc miner", "bitcoin hashrate", "mineros de bitcoin", "minería bitcoin"]),
+    ("GEOPOLÍTICA Y NASDAQ", "geopolitical risk Nasdaq Bitcoin markets",
+     ["bitcoin", "btc", "nasdaq", "geopolitical", "geopolítica"]),
 ]
 
-KEYWORDS = [
-    "emergency", "unexpected", "surprise", "record", "crash",
-    "surge", "plunge", "halt", "ban", "approved", "approval",
-    "rejected", "lawsuit", "hack", "exploit", "default", "war",
-    "sanctions", "rate cut", "rate hike", "fomc", "cpi",
-    "inflation", "liquidation", "billion", "outflow", "inflow",
-    "whale", "regulation", "sec", "etf", "bankruptcy",
-    "desplome", "liquidación", "liquidacion", "guerra",
-    "sanción", "sancion", "inflación", "inflacion",
-    "aprobado", "rechazado", "hackeo", "reserva",
+# Solo verbos/expresiones de hechos reportados. No es una verificación periodística:
+# es un filtro automático conservador que puede descartar noticias válidas.
+CONFIRMED = [
+    "raised", "raises", "hiked", "hikes", "cut rates", "cuts rates",
+    "approved", "approves", "rejected", "rejects", "banned", "bans",
+    "halted", "halts", "launched", "launches", "announced", "announces",
+    "filed", "surged", "plunged", "crashed", "liquidated", "sold",
+    "bought", "transferred", "recorded", "reached", "fell", "rose",
+    "dropped", "reported", "confirmed", "signed", "passed", "blocked",
+    "subió", "subieron", "aumentó", "recortó", "aprobó", "rechazó",
+    "prohibió", "frenó", "lanzó", "anunció", "presentó", "registró",
+    "alcanzó", "cayó", "desplomó", "vendió", "compró", "transfirió",
+    "confirmó", "firmó", "bloqueó", "renunció"
 ]
-
+SPECULATION = [
+    "could", "might", "may ", "expected to", "forecast", "predict",
+    "prediction", "considering", "plans to", "plan to", "proposes",
+    "proposal", "would", "likely to", "potentially", "se espera",
+    "podría", "podrian", "podrían", "prevé", "planea", "evalúa",
+    "evalua", "estudia", "considera", "posible", "posibilidad",
+    "pronóstico", "pronostico", "predicción", "prediccion"
+]
 EXCLUDE = [
     "price prediction", "technical analysis", "sponsored",
-    "weekly roundup", "daily recap",
-    "could", "might", "expected to", "forecast",
-    "predict", "considering", "plans to", "plan to",
-    "proposes", "proposal", "would",
-    "se espera", "podría", "podrian", "prevé", "preve",
-    "planea", "planean", "evalúa", "evalua",
-    "estudia", "considera", "posible", "posibilidad",
+    "weekly roundup", "daily recap", "price target", "top 10"
 ]
 
 
-def fetch(url):
-    request = urllib.request.Request(
-        url,
-        headers={"User-Agent": "Mozilla/5.0"}
-    )
-
+def fetch(url, timeout=25):
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 BitcoinAlerts/1.0"})
     for attempt in range(3):
         try:
-            with urllib.request.urlopen(request, timeout=25) as response:
+            with urllib.request.urlopen(req, timeout=timeout) as response:
                 return response.read()
         except Exception:
             if attempt == 2:
                 raise
-            time.sleep(10 * (attempt + 1))
-
-def translate_to_spanish(text):
-    """Traduce el titular al español. Si falla, no envía el titular en inglés."""
-    time.sleep(3)
-    url = "https://translate.googleapis.com/translate_a/single?" + urllib.parse.urlencode({
-        "client": "gtx",
-        "sl": "auto",
-        "tl": "es",
-        "dt": "t",
-        "q": text,
-       })
-
-    data = json.loads(fetch(url).decode("utf-8"))
-    translated = "".join(
-        part[0] for part in data[0] if part and part[0]
-    )
-
-    if not translated.strip():
-        raise RuntimeError("La traducción llegó vacía")
-
-    return translated.strip()
+            time.sleep(5 * (attempt + 1))
 
 
-def load_state():
-    try:
-        with open(STATE_FILE, "r", encoding="utf-8") as file:
-            return json.load(file)
-    except (FileNotFoundError, json.JSONDecodeError):
-        return {"seen": []}
+def clean(value):
+    value = unescape(value or "")
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", value)).strip()
 
 
-def format_date(value):
+def parse_date(value):
     try:
         date = parsedate_to_datetime(value)
         if date.tzinfo is None:
             date = date.replace(tzinfo=timezone.utc)
-
-        argentina = date.astimezone(timezone(timedelta(hours=-3)))
-        return argentina.strftime("%d/%m/%Y - %H:%M ART")
-
-    except Exception:
-        return "Fecha no informada"
+        return date.astimezone(timezone.utc)
+    except (TypeError, ValueError, OverflowError):
+        return None
 
 
-def get_font(size, bold=False):
-    path = (
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
-        if bold else
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
-    )
+def recent(date):
+    if date is None:
+        return False
+    age = datetime.now(timezone.utc) - date
+    return timedelta(0) <= age <= timedelta(hours=MAX_AGE_HOURS)
+
+
+def format_date(date):
+    return date.astimezone(ART).strftime("%d/%m/%Y - %H:%M ART")
+
+
+def translate(text):
+    # Si el servicio limita o falla, se descarta el titular; nunca se envía en inglés.
+    time.sleep(2)
+    url = "https://translate.googleapis.com/translate_a/single?" + urllib.parse.urlencode({
+        "client": "gtx", "sl": "auto", "tl": "es", "dt": "t", "q": text
+    })
+    data = json.loads(fetch(url).decode("utf-8"))
+    result = "".join(p[0] for p in data[0] if p and p[0]).strip()
+    if not result or result.casefold() == text.strip().casefold():
+        raise RuntimeError("Traducción vacía o sin cambios")
+    return result
+
+
+def load_state():
     try:
-        return ImageFont.truetype(path, size)
+        with open(STATE_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            if isinstance(data, dict) and isinstance(data.get("seen", []), list):
+                return data
+    except (OSError, json.JSONDecodeError):
+        pass
+    return {"seen": []}
+
+
+def font(size, bold=False):
+    p = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+    try:
+        return ImageFont.truetype(p, size)
     except OSError:
         return ImageFont.load_default()
 
 
-def wrap_text(draw, text, font, max_width):
-    words = text.split()
-    lines = []
-    current = ""
-
-    for word in words:
-        candidate = word if not current else current + " " + word
-
-        if draw.textbbox((0, 0), candidate, font=font)[2] <= max_width:
-            current = candidate
+def wrap(draw, text, fnt, width):
+    lines, current = [], ""
+    for word in text.split():
+        test = word if not current else current + " " + word
+        if draw.textbbox((0, 0), test, font=fnt)[2] <= width:
+            current = test
         else:
             if current:
                 lines.append(current)
             current = word
-
     if current:
         lines.append(current)
-
     return lines
 
 
-def get_impact(item):
-    text = (
-        item["original_title"] + " " +
-        " ".join(item["matches"])
-    ).lower()
-
-    bearish = [
-        "crash", "plunge", "outflow", "ban", "rejected",
-        "hack", "bankruptcy", "rate hike", "desplome",
-        "war", "sanctions",
-    ]
-
-    bullish = [
-        "surge", "inflow", "approved", "approval",
-        "rate cut", "adoption", "aprobado",
-    ]
-
-    down = any(word in text for word in bearish)
-    up = any(word in text for word in bullish)
-
+def impact(item):
+    t = item["original_title"].lower()
+    down = any(x in t for x in ["crash", "plunge", "outflow", "ban", "rejected", "hack", "bankruptcy", "war", "fell", "dropped", "cayó", "prohibió"])
+    up = any(x in t for x in ["surge", "inflow", "approved", "rate cut", "rose", "subió", "aprobó"])
     if down and not up:
-        return (
-            "POTENCIALMENTE BAJISTA",
-            "El acontecimiento podría generar presión sobre "
-            "Bitcoin y los activos de riesgo.",
-            (255, 91, 91),
-        )
-
+        return "POTENCIALMENTE BAJISTA", "El hecho podría generar presión sobre Bitcoin y los activos de riesgo.", (255, 91, 91)
     if up and not down:
-        return (
-            "POTENCIALMENTE ALCISTA",
-            "El acontecimiento podría favorecer el interés "
-            "por Bitcoin y los activos de riesgo.",
-            (65, 220, 155),
-        )
-
-    return (
-        "REQUIERE CONFIRMACIÓN",
-        "La dirección del impacto no está clara. Será necesario "
-        "observar la reacción del precio y del mercado.",
-        (255, 190, 75),
-    )
+        return "POTENCIALMENTE ALCISTA", "El hecho podría favorecer el interés por Bitcoin y los activos de riesgo.", (65, 220, 155)
+    return "REQUIERE CONFIRMACIÓN", "La dirección del impacto no está clara. Hay que observar la reacción del mercado.", (255, 190, 75)
 
 
 def create_image(item):
-    # Formato vertical 3:4.
-    W, H = 900, 1200
-    image = Image.new("RGB", (W, H), (3, 8, 16))
-    draw = ImageDraw.Draw(image)
-
-    white = (246, 249, 255)
-    blue = (0, 174, 255)
-    gold = (247, 184, 65)
+    w, h = 900, 1200
+    im = Image.new("RGB", (w, h), (3, 8, 16))
+    d = ImageDraw.Draw(im)
+    white, blue, gold = (246, 249, 255), (0, 174, 255), (247, 184, 65)
     muted = (190, 202, 216)
-
-    # Fondo tecnológico.
-    for x in range(0, W, 60):
-        draw.line((x, 0, x, H), fill=(10, 28, 43), width=1)
-
-    for y in range(0, H, 60):
-        draw.line((0, y, W, y), fill=(10, 28, 43), width=1)
-
-    # Velas japonesas decorativas.
-    candles = [
-        (690, 820, 900, 0),
-        (730, 760, 850, 1),
-        (770, 790, 890, 0),
-        (810, 710, 840, 1),
-        (850, 670, 810, 1),
-        (890, 640, 780, 1),
-    ]
-
-    for x, top, bottom, bullish in candles:
-        color = (0, 210, 165) if bullish else (245, 75, 85)
-        draw.line(
-            (x + 12, top - 25, x + 12, bottom + 25),
-            fill=color,
-            width=4
-        )
-        draw.rectangle(
-            (x, top, x + 24, bottom),
-            fill=color
-        )
-
-    # Encabezado.
-    draw.text(
-        (55, 38),
-        "ALERTAS BITCOIN",
-        font=get_font(57, True),
-        fill=white
-    )
-
-    draw.text(
-        (60, 112),
-        "INFORMACIÓN FINANCIERA",
-        font=get_font(24, True),
-        fill=blue
-    )
-
-    draw.line((55, 170, 845, 170), fill=blue, width=5)
-    draw.line((55, 180, 235, 180), fill=gold, width=2)
-
-    # Categoría.
-    draw.rounded_rectangle(
-        (48, 205, 852, 285),
-        radius=18,
-        fill=(5, 37, 61),
-        outline=blue,
-        width=3
-    )
-
-    category_lines = wrap_text(
-        draw,
-        item["category"],
-        get_font(30, True),
-        720
-    )
-
-    draw.text(
-        (78, 227),
-        category_lines[0],
-        font=get_font(30, True),
-        fill=white
-    )
-
-    # Titular.
-    draw.text(
-        (58, 315),
-        "ÚLTIMA HORA",
-        font=get_font(23, True),
-        fill=gold
-    )
-
-    title_font = get_font(39, True)
-    title_lines = wrap_text(
-        draw,
-        item["title"],
-        title_font,
-        760
-    )
-
-    if len(title_lines) > 4:
-        title_lines = title_lines[:4]
-        title_lines[-1] = title_lines[-1].rstrip(" .") + "..."
-
+    for x in range(0, w, 60):
+        d.line((x, 0, x, h), fill=(10, 28, 43))
+    for y in range(0, h, 60):
+        d.line((0, y, w, y), fill=(10, 28, 43))
+    d.text((55, 38), "ALERTAS BITCOIN", font=font(57, True), fill=white)
+    d.text((60, 112), "INFORMACIÓN FINANCIERA", font=font(24, True), fill=blue)
+    d.line((55, 170, 845, 170), fill=blue, width=5)
+    d.rounded_rectangle((48, 205, 852, 285), radius=18, fill=(5, 37, 61), outline=blue, width=3)
+    d.text((78, 227), item["category"], font=font(30, True), fill=white)
+    d.text((58, 315), "HECHO REPORTADO", font=font(23, True), fill=gold)
+    lines = wrap(d, item["title"], font(39, True), 760)[:4]
+    if len(wrap(d, item["title"], font(39, True), 760)) > 4:
+        lines[-1] = lines[-1].rstrip(" .") + "..."
     y = 365
-
-    for line in title_lines:
-        draw.text(
-            (58, y),
-            line,
-            font=title_font,
-            fill=white
-        )
+    for line in lines:
+        d.text((58, y), line, font=font(39, True), fill=white)
         y += 52
-
-    panel_bottom = max(575, y + 25)
-
-    draw.rounded_rectangle(
-        (35, 345, 865, panel_bottom),
-        radius=25,
-        outline=gold,
-        width=3
-    )
-
-    # Fuente y fecha.
-    meta_y = max(620, panel_bottom + 25)
-
-    draw.line(
-        (55, meta_y, 845, meta_y),
-        fill=(58, 95, 125),
-        width=2
-    )
-
-    draw.text(
-        (60, meta_y + 20),
-        "FUENTE",
-        font=get_font(18, True),
-        fill=blue
-    )
-
-    source_lines = wrap_text(
-        draw,
-        item["source"],
-        get_font(22, True),
-        350
-    )
-
-    for i, line in enumerate(source_lines[:2]):
-        draw.text(
-            (60, meta_y + 52 + i * 27),
-            line,
-            font=get_font(22, True),
-            fill=white
-        )
-
-    draw.text(
-        (470, meta_y + 20),
-        "PUBLICADO",
-        font=get_font(18, True),
-        fill=blue
-    )
-
-    date_lines = wrap_text(
-        draw,
-        item["date"],
-        get_font(20, True),
-        340
-    )
-
-    for i, line in enumerate(date_lines[:2]):
-        draw.text(
-            (470, meta_y + 52 + i * 27),
-            line,
-            font=get_font(20, True),
-            fill=white
-        )
-
-    # Panel de impacto.
-    impact, explanation, color = get_impact(item)
-    box_y = min(meta_y + 135, 850)
-
-    draw.rounded_rectangle(
-        (48, box_y, 852, box_y + 220),
-        radius=25,
-        fill=(4, 14, 25),
-        outline=blue,
-        width=3
-    )
-
-    draw.rounded_rectangle(
-        (70, box_y - 18, 650, box_y + 35),
-        radius=12,
-        fill=gold
-    )
-
-    draw.text(
-        (92, box_y - 10),
-        "IMPACTO POTENCIAL",
-        font=get_font(25, True),
-        fill=(12, 17, 23)
-    )
-
-    draw.text(
-        (78, box_y + 55),
-        impact,
-        font=get_font(26, True),
-        fill=color
-    )
-
-    explanation_lines = wrap_text(
-        draw,
-        explanation,
-        get_font(21),
-        710
-    )
-
-    ey = box_y + 105
-
-    for line in explanation_lines[:3]:
-        draw.text(
-            (78, ey),
-            line,
-            font=get_font(21),
-            fill=muted
-        )
+    bottom = max(575, y + 25)
+    d.rounded_rectangle((35, 345, 865, bottom), radius=25, outline=gold, width=3)
+    my = max(620, bottom + 25)
+    d.line((55, my, 845, my), fill=(58, 95, 125), width=2)
+    d.text((60, my + 20), "FUENTE", font=font(18, True), fill=blue)
+    for i, line in enumerate(wrap(d, item["source"], font(22, True), 350)[:2]):
+        d.text((60, my + 52 + i * 27), line, font=font(22, True), fill=white)
+    d.text((470, my + 20), "PUBLICADO", font=font(18, True), fill=blue)
+    d.text((470, my + 52), item["date"], font=font(20, True), fill=white)
+    label, explanation, color = impact(item)
+    by = min(my + 135, 850)
+    d.rounded_rectangle((48, by, 852, by + 220), radius=25, fill=(4, 14, 25), outline=blue, width=3)
+    d.rounded_rectangle((70, by - 18, 650, by + 35), radius=12, fill=gold)
+    d.text((92, by - 10), "IMPACTO POTENCIAL", font=font(25, True), fill=(12, 17, 23))
+    d.text((78, by + 55), label, font=font(26, True), fill=color)
+    ey = by + 105
+    for line in wrap(d, explanation, font(21), 710)[:3]:
+        d.text((78, ey), line, font=font(21), fill=muted)
         ey += 30
-
-    # Moneda Bitcoin dorada.
-    coin_x, coin_y = 190, 1080
-
-    draw.ellipse(
-        (coin_x - 95, coin_y - 95, coin_x + 95, coin_y + 95),
-        fill=(28, 20, 8),
-        outline=gold,
-        width=9
-    )
-
-    draw.ellipse(
-        (coin_x - 78, coin_y - 78, coin_x + 78, coin_y + 78),
-        outline=(255, 218, 130),
-        width=3
-    )
-
-    draw.text(
-        (coin_x - 48, coin_y - 78),
-        "₿",
-        font=get_font(142, True),
-        fill=gold
-    )
-
-    draw.text(
-        (390, 1095),
-        "BITCOIN",
-        font=get_font(34, True),
-        fill=white
-    )
-
-    draw.text(
-        (390, 1140),
-        "NOTICIAS Y MERCADOS",
-        font=get_font(17, True),
-        fill=blue
-    )
-
-    image.save(
-        IMAGE_FILE,
-        format="PNG",
-        optimize=True
-    )
+    cx, cy = 190, 1080
+    d.ellipse((cx-95, cy-95, cx+95, cy+95), fill=(28, 20, 8), outline=gold, width=9)
+    d.ellipse((cx-78, cy-78, cx+78, cy+78), outline=(255, 218, 130), width=3)
+    d.text((cx-48, cy-78), "₿", font=font(142, True), fill=gold)
+    d.text((390, 1095), "BITCOIN", font=font(34, True), fill=white)
+    d.text((390, 1140), "NOTICIAS Y MERCADOS", font=font(17, True), fill=blue)
+    im.save(IMAGE_FILE, "PNG", optimize=True)
 
 
-def send_telegram_photo(item):
+def send_photo(item):
     create_image(item)
-
     url = f"https://api.telegram.org/bot{TOKEN}/sendPhoto"
     boundary = "----BitcoinAlertsBoundary"
-
     body = bytearray()
-
-    fields = {
-        "chat_id": str(CHAT_ID),
-        "caption": "ALERTA BITCOIN",
-    }
-
-    for name, value in fields.items():
+    for name, value in {"chat_id": str(CHAT_ID), "caption": "ALERTA BITCOIN"}.items():
         body.extend(f"--{boundary}\r\n".encode())
-        body.extend(
-            f'Content-Disposition: form-data; name="{name}"\r\n\r\n'
-            f"{value}\r\n".encode()
-        )
-
-    with open(IMAGE_FILE, "rb") as file:
+        body.extend((f'Content-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n').encode())
+    with open(IMAGE_FILE, "rb") as f:
         body.extend(f"--{boundary}\r\n".encode())
-        body.extend(
-            b'Content-Disposition: form-data; name="photo"; '
-            b'filename="alerta_bitcoin.png"\r\n'
-        )
-        body.extend(b"Content-Type: image/png\r\n\r\n")
-        body.extend(file.read())
-        body.extend(b"\r\n")
-
+        body.extend(b'Content-Disposition: form-data; name="photo"; filename="alerta_bitcoin.png"\r\n')
+        body.extend(b"Content-Type: image/png\r\n\r\n" + f.read() + b"\r\n")
     body.extend(f"--{boundary}--\r\n".encode())
-
-    request = urllib.request.Request(
-        url,
-        data=bytes(body),
-        headers={
-            "Content-Type": f"multipart/form-data; boundary={boundary}"
-        }
-    )
-
-    with urllib.request.urlopen(request, timeout=40) as response:
+    req = urllib.request.Request(url, data=bytes(body), headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
+    with urllib.request.urlopen(req, timeout=40) as response:
         result = json.loads(response.read().decode())
-
     if not result.get("ok"):
         raise RuntimeError("Telegram rechazó la imagen")
 
@@ -509,115 +242,65 @@ def send_telegram_photo(item):
 def main():
     state = load_state()
     seen = set(state.get("seen", []))
-    new_items = []
-
-    for category, query in TOPICS:
+    found = []
+    for category, query, terms in TOPICS:
         url = "https://news.google.com/rss/search?" + urllib.parse.urlencode({
-            "q": query,
-            "hl": "es-419",
-            "gl": "US",
-            "ceid": "US:es-419",
+            "q": query, "hl": "en-US", "gl": "US", "ceid": "US:en"
         })
-
         try:
             root = ET.fromstring(fetch(url))
-
-            for item in root.findall("./channel/item")[:12]:
-                title = (item.findtext("title") or "").strip()
-                link = (item.findtext("link") or "").strip()
-                description = item.findtext("description") or ""
-
-                description = re.sub(
-                    r"<[^>]+>",
-                    " ",
-                    description
-                )
-
-                text = (title + " " + description).lower()
-
+            for entry in root.findall("./channel/item")[:20]:
+                title = clean(entry.findtext("title"))
+                link = (entry.findtext("link") or "").strip()
+                desc = clean(entry.findtext("description"))
                 if not title or not link or link in seen:
                     continue
-
-                if any(word in text for word in EXCLUDE):
+                published = parse_date(entry.findtext("pubDate"))
+                if not recent(published):
                     continue
-
-                matches = [
-                    word for word in KEYWORDS if word in text
-                ]
-
-                if not matches:
+                text = (title + " " + desc).casefold()
+                if any(x in text for x in EXCLUDE):
                     continue
-                confirmed_events = [
-                    "raised rates", "raises rates", "cut rates",
-                    "cuts rates", "approved", "approves",
-                    "rejected", "rejects", "banned", "bans",
-                    "halted", "halts", "launched", "launches",
-                    "announced", "announces", "filed",
-                    "surged", "plunged", "crashed",
-                    "liquidated", "sold", "bought",
-                    "transferred", "record high", "record low",
-                    "subió", "subieron", "aprobada", "aprobó",
-                    "rechazó", "anunció", "prohibió",
-                    "cayó", "desplomó", "alcanzó",
-                ]
-
-                if not any(event in text for event in confirmed_events):
+                if not any(term in text for term in terms):
                     continue
-                source_element = item.find("source")
-
-                source = (
-                    source_element.text
-                    if source_element is not None
-                    else "Fuente no informada"
-                )
-
+                if any(x in text for x in SPECULATION):
+                    continue
+                if not any(x in text for x in CONFIRMED):
+                    continue
+                source_node = entry.find("source")
+                source = clean(source_node.text) if source_node is not None and source_node.text else "Fuente no informada"
                 try:
-                    translated_title = translate_to_spanish(title)
-                except Exception as error:
-                    print(f"No se pudo traducir el titular: {error}")
-                    translated_title = title
-
-                new_items.append({
-                    "key": link,
-                    "category": category,
-                    "title": translated_title,
-                    "original_title": title,
-                    "source": source,
-                    "date": format_date(item.findtext("pubDate")),
-                    "matches": matches[:4],
+                    translated = translate(title)
+                except Exception as err:
+                    print(f"Noticia descartada: traducción fallida: {err}")
+                    seen.add(link)
+                    continue
+                found.append({
+                    "key": link, "category": category, "title": translated,
+                    "original_title": title, "source": source,
+                    "date": format_date(published), "published": published
                 })
+        except Exception as err:
+            print(f"Error en categoría {category}: {err}")
 
-        except Exception as error:
-            print(f"Error en categoría {category}: {error}")
-
-    unique = []
-    added = set()
-
-    for item in new_items:
-        if item["key"] not in added:
+    unique, keys = [], set()
+    for item in sorted(found, key=lambda x: x["published"], reverse=True):
+        if item["key"] not in keys:
             unique.append(item)
-            added.add(item["key"])
-
-    unique = unique[:8]
-
-    for item in unique:
-        send_telegram_photo(item)
-        seen.add(item["key"])
-        time.sleep(1)
-
+            keys.add(item["key"])
+    sent = 0
+    for item in unique[:MAX_PER_RUN]:
+        try:
+            send_photo(item)
+            seen.add(item["key"])
+            sent += 1
+            time.sleep(1)
+        except Exception as err:
+            print(f"Error al enviar a Telegram: {err}")
     state["seen"] = list(seen)[-3000:]
-
-    with open(STATE_FILE, "w", encoding="utf-8") as file:
-        json.dump(
-            state,
-            file,
-            ensure_ascii=False,
-            indent=2
-        )
-
-    print(
-        f"Revisión terminada. Tarjetas enviadas: {len(unique)}"
-    )
+    with open(STATE_FILE, "w", encoding="utf-8") as f:
+        json.dump(state, f, ensure_ascii=False, indent=2)
+    print(f"Revisión terminada. Tarjetas enviadas: {sent}")
 
 
 if __name__ == "__main__":
