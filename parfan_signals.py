@@ -649,18 +649,31 @@ def main():
             raise RuntimeError(f"Falta el secreto {required}")
 
     state = load_state()
+        
     errors = []
+    successful = []
+
     for symbol in SYMBOLS:
         try:
             print(f"Analizando {symbol}...")
             process_symbol(symbol, state)
+            successful.append(symbol)
         except Exception as error:
             errors.append(f"{symbol}: {error}")
             print(f"ERROR {symbol}: {error}")
+
     save_state(state)
 
+    print("\n========== RESUMEN DE ANÁLISIS ==========")
+    print(f"Correctos: {len(successful)}/{len(SYMBOLS)}")
+    print("Pares correctos: " + (", ".join(successful) if successful else "ninguno"))
+    print(f"Fallidos: {len(errors)}/{len(SYMBOLS)}")
+
     if errors:
+        print("Detalle de fallos: " + " | ".join(errors))
         telegram_message("PARFAN | ERRORES DE ANÁLISIS\n" + "\n".join(errors))
+
+    print("=========================================")
 
 def test_telegram_photo():
     fig, ax = plt.subplots(figsize=(8, 12), facecolor=BG)
