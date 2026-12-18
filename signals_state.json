@@ -24,8 +24,6 @@
     "stage": 0
   },
   "ENA-USDT_sequence": {
-    "stage": 2,
-    "side": "SHORT",
-    "signal_time_ms": 1797631500000
+    "stage": 0
   }
 }
