@@ -1,5 +1,6 @@
+
 # -*- coding: utf-8 -*-
-"""PARFAN BTC ALERTS - tarjetas de noticias 3:4 para Telegram."""
+"""Alertas Bitcoin: noticias en español con tarjetas visuales 3:4."""
 
 import json
 import os
@@ -14,20 +15,21 @@ from PIL import Image, ImageDraw, ImageFont
 
 TOKEN = os.environ["BTC_TELEGRAM_TOKEN"]
 CHAT_ID = os.environ["BTC_TELEGRAM_CHAT_ID"]
+
 STATE_FILE = "btc_alerts_state.json"
-IMAGE_FILE = "btc_alert.png"
+IMAGE_FILE = "alerta_bitcoin.png"
 
 TOPICS = [
-    ("FED y tasas", "Federal Reserve FOMC interest rates Powell"),
-    ("Inflación CPI", "US CPI inflation consumer price index"),
-    ("ETF Bitcoin", "Bitcoin spot ETF flows inflows outflows"),
-    ("Liquidaciones", "Bitcoin crypto market liquidation cascade"),
-    ("Dólar DXY", "US dollar index DXY sharp move"),
-    ("Ballenas", "Bitcoin whale large transaction exchange transfer"),
-    ("Funding y Open Interest", "Bitcoin funding rate open interest futures"),
-    ("Regulación", "Bitcoin cryptocurrency regulation SEC legislation"),
-    ("Minería", "Bitcoin miners hashrate mining difficulty reserves"),
-    ("Geopolítica y Nasdaq", "geopolitical risk Nasdaq Bitcoin markets"),
+    ("FED Y TASAS", "Federal Reserve FOMC interest rates Powell"),
+    ("INFLACIÓN CPI", "US CPI inflation consumer price index"),
+    ("ETF BITCOIN", "Bitcoin spot ETF flows inflows outflows"),
+    ("LIQUIDACIONES", "Bitcoin crypto market liquidation cascade"),
+    ("DÓLAR DXY", "US dollar index DXY sharp move"),
+    ("BALLENAS", "Bitcoin whale large transaction exchange transfer"),
+    ("FUNDING Y OPEN INTEREST", "Bitcoin funding rate open interest futures"),
+    ("REGULACIÓN", "Bitcoin cryptocurrency regulation SEC legislation"),
+    ("MINERÍA", "Bitcoin miners hashrate mining difficulty reserves"),
+    ("GEOPOLÍTICA Y NASDAQ", "geopolitical risk Nasdaq Bitcoin markets"),
 ]
 
 KEYWORDS = [
@@ -50,10 +52,32 @@ EXCLUDE = [
 
 def fetch(url):
     request = urllib.request.Request(
-        url, headers={"User-Agent": "ParfanBTCAlerts/1.0"}
+        url,
+        headers={"User-Agent": "BitcoinAlerts/1.0"}
     )
-    with urllib.request.urlopen(request, timeout=20) as response:
+    with urllib.request.urlopen(request, timeout=25) as response:
         return response.read()
+
+
+def translate_to_spanish(text):
+    """Traduce el titular. Si falla, no envía el titular en inglés."""
+    url = "https://translate.googleapis.com/translate_a/single?" + urllib.parse.urlencode({
+        "client": "gtx",
+        "sl": "auto",
+        "tl": "es",
+        "dt": "t",
+        "q": text,
+    })
+
+    data = json.loads(fetch(url).decode("utf-8"))
+    translated = "".join(
+        part[0] for part in data[0] if part and part[0]
+    )
+
+    if not translated.strip():
+        raise RuntimeError("La traducción llegó vacía")
+
+    return translated.strip()
 
 
 def load_state():
@@ -69,7 +93,7 @@ def format_date(value):
         date = parsedate_to_datetime(value)
         if date.tzinfo is None:
             date = date.replace(tzinfo=timezone.utc)
-        return date.strftime("%d/%m/%Y %H:%M UTC")
+        return date.strftime("%d/%m/%Y - %H:%M UTC")
     except Exception:
         return "Fecha no informada"
 
@@ -93,6 +117,7 @@ def wrap_text(draw, text, font, max_width):
 
     for word in words:
         candidate = word if not current else current + " " + word
+
         if draw.textbbox((0, 0), candidate, font=font)[2] <= max_width:
             current = candidate
         else:
@@ -107,12 +132,17 @@ def wrap_text(draw, text, font, max_width):
 
 
 def get_impact(item):
-    text = (item["title"] + " " + " ".join(item["matches"])).lower()
+    text = (
+        item["original_title"] + " " +
+        " ".join(item["matches"])
+    ).lower()
 
     bearish = [
         "crash", "plunge", "outflow", "ban", "rejected",
         "hack", "bankruptcy", "rate hike", "desplome",
+        "war", "sanctions",
     ]
+
     bullish = [
         "surge", "inflow", "approved", "approval",
         "rate cut", "adoption", "aprobado",
@@ -124,137 +154,306 @@ def get_impact(item):
     if down and not up:
         return (
             "POTENCIALMENTE BAJISTA",
-            "Podría generar presión sobre BTC. Hay que confirmar "
-            "la reacción del precio y el volumen.",
-            (255, 95, 95),
+            "El acontecimiento podría generar presión sobre "
+            "Bitcoin y los activos de riesgo.",
+            (255, 91, 91),
         )
 
     if up and not down:
         return (
             "POTENCIALMENTE ALCISTA",
-            "Podría favorecer a BTC. Hay que confirmar "
-            "la reacción del precio y el volumen.",
-            (70, 220, 155),
+            "El acontecimiento podría favorecer el interés "
+            "por Bitcoin y los activos de riesgo.",
+            (65, 220, 155),
         )
 
     return (
         "REQUIERE CONFIRMACIÓN",
-        "El titular no define por sí solo la dirección de BTC. "
-        "Es necesario verificar la reacción del mercado.",
+        "La dirección del impacto no está clara. Será necesario "
+        "observar la reacción del precio y del mercado.",
         (255, 190, 75),
     )
 
 
 def create_image(item):
+    # Formato vertical 3:4.
     W, H = 900, 1200
-    image = Image.new("RGB", (W, H), (5, 13, 25))
+    image = Image.new("RGB", (W, H), (3, 8, 16))
     draw = ImageDraw.Draw(image)
 
-    white = (245, 248, 252)
+    white = (246, 249, 255)
     blue = (0, 174, 255)
-    gold = (245, 184, 72)
-    muted = (170, 190, 208)
+    gold = (247, 184, 65)
+    muted = (190, 202, 216)
 
-    # Fondo técnico
-    for x in range(0, W, 70):
-        draw.line((x, 0, x, H), fill=(13, 32, 49), width=1)
-    for y in range(0, H, 70):
-        draw.line((0, y, W, y), fill=(13, 32, 49), width=1)
+    # Fondo tecnológico.
+    for x in range(0, W, 60):
+        draw.line((x, 0, x, H), fill=(10, 28, 43), width=1)
 
-    # Encabezado
-    draw.text((58, 42), "PARFAN", font=get_font(76, True), fill=white)
-    draw.text((62, 130), "B T C   A L E R T S",
-              font=get_font(29, True), fill=blue)
-    draw.line((60, 185, 840, 185), fill=blue, width=5)
+    for y in range(0, H, 60):
+        draw.line((0, y, W, y), fill=(10, 28, 43), width=1)
 
-    # Categoría
-    draw.rounded_rectangle(
-        (55, 220, 845, 300), radius=18,
-        fill=(8, 38, 61), outline=blue, width=3
+    # Velas japonesas decorativas.
+    candles = [
+        (690, 820, 900, 0),
+        (730, 760, 850, 1),
+        (770, 790, 890, 0),
+        (810, 710, 840, 1),
+        (850, 670, 810, 1),
+        (890, 640, 780, 1),
+    ]
+
+    for x, top, bottom, bullish in candles:
+        color = (0, 210, 165) if bullish else (245, 75, 85)
+        draw.line(
+            (x + 12, top - 25, x + 12, bottom + 25),
+            fill=color,
+            width=4
+        )
+        draw.rectangle(
+            (x, top, x + 24, bottom),
+            fill=color
+        )
+
+    # Encabezado.
+    draw.text(
+        (55, 38),
+        "ALERTAS BITCOIN",
+        font=get_font(57, True),
+        fill=white
     )
-    category_lines = wrap_text(
-        draw, item["category"].upper(), get_font(31, True), 720
-    )
-    draw.text((80, 241), category_lines[0], font=get_font(31, True),
-              fill=white)
-
-    # Titular
-    draw.text((62, 345), "ALERTA DE MERCADO",
-              font=get_font(23, True), fill=gold)
-
-    title_font = get_font(42, True)
-    lines = wrap_text(draw, item["title"], title_font, 770)
-    lines = lines[:5]
-
-    if len(wrap_text(draw, item["title"], title_font, 770)) > 5:
-        lines[-1] = lines[-1].rstrip(" .") + "..."
-
-    y = 395
-    for line in lines:
-        draw.text((62, y), line, font=title_font, fill=white)
-        y += 55
-
-    # Fuente y fecha
-    meta_y = max(690, y + 25)
-    draw.line((60, meta_y, 840, meta_y),
-              fill=(55, 91, 116), width=2)
-
-    draw.text((62, meta_y + 25), "FUENTE",
-              font=get_font(19, True), fill=blue)
-    source_lines = wrap_text(
-        draw, item["source"], get_font(23, True), 360
-    )
-    for i, line in enumerate(source_lines[:2]):
-        draw.text((62, meta_y + 58 + i * 29), line,
-                  font=get_font(23, True), fill=white)
-
-    draw.text((480, meta_y + 25), "PUBLICADO",
-              font=get_font(19, True), fill=blue)
-    draw.text((480, meta_y + 60), item["date"],
-              font=get_font(21, True), fill=white)
-
-    # Impacto potencial
-    impact, explanation, color = get_impact(item)
-    box_y = meta_y + 145
-
-    draw.rounded_rectangle(
-        (55, box_y, 845, box_y + 230),
-        radius=24, fill=(8, 20, 32), outline=color, width=3
-    )
-
-    draw.text((85, box_y + 24), "IMPACTO POTENCIAL",
-              font=get_font(22, True), fill=color)
-    draw.text((85, box_y + 67), impact,
-              font=get_font(29, True), fill=white)
-
-    explanation_lines = wrap_text(
-        draw, explanation, get_font(22), 700
-    )
-    ey = box_y + 120
-    for line in explanation_lines[:3]:
-        draw.text((85, ey), line, font=get_font(22), fill=muted)
-        ey += 32
 
     draw.text(
-        (60, 1145),
-        "Información de mercado | No es una señal de trading",
-        font=get_font(16), fill=(130, 153, 172)
+        (60, 112),
+        "INFORMACIÓN FINANCIERA",
+        font=get_font(24, True),
+        fill=blue
     )
 
-    image.save(IMAGE_FILE, format="PNG", optimize=True)
+    draw.line((55, 170, 845, 170), fill=blue, width=5)
+    draw.line((55, 180, 235, 180), fill=gold, width=2)
+
+    # Categoría.
+    draw.rounded_rectangle(
+        (48, 205, 852, 285),
+        radius=18,
+        fill=(5, 37, 61),
+        outline=blue,
+        width=3
+    )
+
+    category_lines = wrap_text(
+        draw,
+        item["category"],
+        get_font(30, True),
+        720
+    )
+
+    draw.text(
+        (78, 227),
+        category_lines[0],
+        font=get_font(30, True),
+        fill=white
+    )
+
+    # Titular.
+    draw.text(
+        (58, 315),
+        "ÚLTIMA HORA",
+        font=get_font(23, True),
+        fill=gold
+    )
+
+    title_font = get_font(39, True)
+    title_lines = wrap_text(
+        draw,
+        item["title"],
+        title_font,
+        760
+    )
+
+    if len(title_lines) > 4:
+        title_lines = title_lines[:4]
+        title_lines[-1] = title_lines[-1].rstrip(" .") + "..."
+
+    y = 365
+
+    for line in title_lines:
+        draw.text(
+            (58, y),
+            line,
+            font=title_font,
+            fill=white
+        )
+        y += 52
+
+    panel_bottom = max(575, y + 25)
+
+    draw.rounded_rectangle(
+        (35, 345, 865, panel_bottom),
+        radius=25,
+        outline=gold,
+        width=3
+    )
+
+    # Fuente y fecha.
+    meta_y = max(620, panel_bottom + 25)
+
+    draw.line(
+        (55, meta_y, 845, meta_y),
+        fill=(58, 95, 125),
+        width=2
+    )
+
+    draw.text(
+        (60, meta_y + 20),
+        "FUENTE",
+        font=get_font(18, True),
+        fill=blue
+    )
+
+    source_lines = wrap_text(
+        draw,
+        item["source"],
+        get_font(22, True),
+        350
+    )
+
+    for i, line in enumerate(source_lines[:2]):
+        draw.text(
+            (60, meta_y + 52 + i * 27),
+            line,
+            font=get_font(22, True),
+            fill=white
+        )
+
+    draw.text(
+        (470, meta_y + 20),
+        "PUBLICADO",
+        font=get_font(18, True),
+        fill=blue
+    )
+
+    date_lines = wrap_text(
+        draw,
+        item["date"],
+        get_font(20, True),
+        340
+    )
+
+    for i, line in enumerate(date_lines[:2]):
+        draw.text(
+            (470, meta_y + 52 + i * 27),
+            line,
+            font=get_font(20, True),
+            fill=white
+        )
+
+    # Panel de impacto.
+    impact, explanation, color = get_impact(item)
+    box_y = min(meta_y + 135, 850)
+
+    draw.rounded_rectangle(
+        (48, box_y, 852, box_y + 220),
+        radius=25,
+        fill=(4, 14, 25),
+        outline=blue,
+        width=3
+    )
+
+    draw.rounded_rectangle(
+        (70, box_y - 18, 650, box_y + 35),
+        radius=12,
+        fill=gold
+    )
+
+    draw.text(
+        (92, box_y - 10),
+        "IMPACTO POTENCIAL",
+        font=get_font(25, True),
+        fill=(12, 17, 23)
+    )
+
+    draw.text(
+        (78, box_y + 55),
+        impact,
+        font=get_font(26, True),
+        fill=color
+    )
+
+    explanation_lines = wrap_text(
+        draw,
+        explanation,
+        get_font(21),
+        710
+    )
+
+    ey = box_y + 105
+
+    for line in explanation_lines[:3]:
+        draw.text(
+            (78, ey),
+            line,
+            font=get_font(21),
+            fill=muted
+        )
+        ey += 30
+
+    # Moneda Bitcoin dorada.
+    coin_x, coin_y = 190, 1080
+
+    draw.ellipse(
+        (coin_x - 95, coin_y - 95, coin_x + 95, coin_y + 95),
+        fill=(28, 20, 8),
+        outline=gold,
+        width=9
+    )
+
+    draw.ellipse(
+        (coin_x - 78, coin_y - 78, coin_x + 78, coin_y + 78),
+        outline=(255, 218, 130),
+        width=3
+    )
+
+    draw.text(
+        (coin_x - 48, coin_y - 78),
+        "₿",
+        font=get_font(142, True),
+        fill=gold
+    )
+
+    draw.text(
+        (390, 1095),
+        "BITCOIN",
+        font=get_font(34, True),
+        fill=white
+    )
+
+    draw.text(
+        (390, 1140),
+        "NOTICIAS Y MERCADOS",
+        font=get_font(17, True),
+        fill=blue
+    )
+
+    image.save(
+        IMAGE_FILE,
+        format="PNG",
+        optimize=True
+    )
 
 
 def send_telegram_photo(item):
     create_image(item)
 
     url = f"https://api.telegram.org/bot{TOKEN}/sendPhoto"
-    boundary = "----ParfanBTCAlertBoundary"
+    boundary = "----BitcoinAlertsBoundary"
 
     body = bytearray()
 
     fields = {
         "chat_id": str(CHAT_ID),
-        "caption": "PARFAN BTC ALERTS",
+        "caption": "ALERTA BITCOIN",
     }
 
     for name, value in fields.items():
@@ -268,7 +467,7 @@ def send_telegram_photo(item):
         body.extend(f"--{boundary}\r\n".encode())
         body.extend(
             b'Content-Disposition: form-data; name="photo"; '
-            b'filename="parfan_btc_alert.png"\r\n'
+            b'filename="alerta_bitcoin.png"\r\n'
         )
         body.extend(b"Content-Type: image/png\r\n\r\n")
         body.extend(file.read())
@@ -281,7 +480,7 @@ def send_telegram_photo(item):
         data=bytes(body),
         headers={
             "Content-Type": f"multipart/form-data; boundary={boundary}"
-        },
+        }
     )
 
     with urllib.request.urlopen(request, timeout=40) as response:
@@ -299,9 +498,9 @@ def main():
     for category, query in TOPICS:
         url = "https://news.google.com/rss/search?" + urllib.parse.urlencode({
             "q": query,
-            "hl": "en-US",
+            "hl": "es-419",
             "gl": "US",
-            "ceid": "US:en",
+            "ceid": "US:es-419",
         })
 
         try:
@@ -311,7 +510,13 @@ def main():
                 title = (item.findtext("title") or "").strip()
                 link = (item.findtext("link") or "").strip()
                 description = item.findtext("description") or ""
-                description = re.sub(r"<[^>]+>", " ", description)
+
+                description = re.sub(
+                    r"<[^>]+>",
+                    " ",
+                    description
+                )
+
                 text = (title + " " + description).lower()
 
                 if not title or not link or link in seen:
@@ -328,17 +533,24 @@ def main():
                     continue
 
                 source_element = item.find("source")
+
                 source = (
                     source_element.text
                     if source_element is not None
-                    else "Google News"
+                    else "Fuente no informada"
                 )
+
+                try:
+                    translated_title = translate_to_spanish(title)
+                except Exception as error:
+                    print(f"Se omitió un titular sin traducir: {error}")
+                    continue
 
                 new_items.append({
                     "key": link,
                     "category": category,
-                    "title": title,
-                    "link": link,
+                    "title": translated_title,
+                    "original_title": title,
                     "source": source,
                     "date": format_date(item.findtext("pubDate")),
                     "matches": matches[:4],
@@ -365,9 +577,16 @@ def main():
     state["seen"] = list(seen)[-3000:]
 
     with open(STATE_FILE, "w", encoding="utf-8") as file:
-        json.dump(state, file, ensure_ascii=False, indent=2)
+        json.dump(
+            state,
+            file,
+            ensure_ascii=False,
+            indent=2
+        )
 
-    print(f"Revisión terminada. Imágenes enviadas: {len(unique)}")
+    print(
+        f"Revisión terminada. Tarjetas enviadas: {len(unique)}"
+    )
 
 
 if __name__ == "__main__":
