@@ -22,5 +22,13 @@
   },
   "XRP-USDT_sequence": {
     "stage": 0
+  },
+  "ENA-USDT_sequence": {
+    "stage": 1,
+    "side": "SHORT",
+    "h1_close_ms": 1797631200000,
+    "last_m5_checked_ms": 1797631200000,
+    "threshold_5m": 75.0,
+    "rsi1h": 76.40547110672148
   }
 }
