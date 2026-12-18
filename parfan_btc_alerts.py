@@ -47,6 +47,12 @@ KEYWORDS = [
 EXCLUDE = [
     "price prediction", "technical analysis", "sponsored",
     "weekly roundup", "daily recap",
+    "could", "might", "expected to", "forecast",
+    "predict", "considering", "plans to", "plan to",
+    "proposes", "proposal", "would",
+    "se espera", "podría", "podrian", "prevé", "preve",
+    "planea", "planean", "evalúa", "evalua",
+    "estudia", "considera", "posible", "posibilidad",
 ]
 
 
