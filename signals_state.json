@@ -6,23 +6,17 @@
     "stage": 0
   },
   "LINK-USDT_sequence": {
-    "stage": 1,
+    "stage": 2,
     "side": "SHORT",
-    "h1_close_ms": 1797537600000,
-    "last_m5_checked_ms": 1797603300000,
-    "threshold_5m": 75.0,
-    "rsi1h": 75.45928649733979
+    "signal_time_ms": 1797605400000
   },
   "ADA-USDT_sequence": {
     "stage": 0
   },
   "AVAX-USDT_sequence": {
-    "stage": 1,
+    "stage": 2,
     "side": "SHORT",
-    "h1_close_ms": 1797508800000,
-    "last_m5_checked_ms": 1797603300000,
-    "threshold_5m": 75.0,
-    "rsi1h": 77.48024891705724
+    "signal_time_ms": 1797605100000
   },
   "DOGE-USDT_sequence": {
     "stage": 0
@@ -31,11 +25,8 @@
     "stage": 0
   },
   "XRP-USDT_sequence": {
-    "stage": 1,
+    "stage": 2,
     "side": "SHORT",
-    "h1_close_ms": 1797541200000,
-    "last_m5_checked_ms": 1797603300000,
-    "threshold_5m": 75.0,
-    "rsi1h": 76.76100725317562
+    "signal_time_ms": 1797605400000
   }
 }
