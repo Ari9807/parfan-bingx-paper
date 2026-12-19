@@ -131,23 +131,23 @@ def find_pivots(data):
 
 
 def structure_analysis(data):
-    """Detecta rupturas con pivotes confirmados y conserva BOS/CHoCH recientes.
+    """Detecta rupturas usando solo pivotes confirmados al momento de cada vela.
 
-    El nivel de la linea BOS NO es el nivel roto: es el precio del pivot opuesto
-    que inicia el impulso que termina rompiendo estructura. La linea nace en esa
-    vela de origen y se prolonga hasta el borde derecho del grafico.
+    El origen del impulso es el último pivote opuesto que ya estaba confirmado
+    cuando se produjo la ruptura. Nunca se seleccionan pivotes futuros.
     """
     highs, lows = find_pivots(data)
+    high_map = {i: p for i, p in highs}
+    low_map = {i: p for i, p in lows}
+
     active_high = active_low = None
     used_highs, used_lows = set(), set()
     bias = "NEUTRAL"
     last_bos = None
     last_choch = None
 
-    high_map = {i: p for i, p in highs}
-    low_map = {i: p for i, p in lows}
-
     for i, candle in enumerate(data):
+        # Un pivote situado en i-PIVOT_RIGHT recién queda confirmado en esta vela.
         confirmed_index = i - PIVOT_RIGHT
         if confirmed_index in high_map:
             active_high = (confirmed_index, high_map[confirmed_index])
@@ -158,44 +158,73 @@ def structure_analysis(data):
         broke_high = active_high and active_high[0] not in used_highs and close > active_high[1]
         broke_low = active_low and active_low[0] not in used_lows and close < active_low[1]
 
-        # Si una vela excepcional rompe ambos extremos, se evita inventar direccion.
+        # Si una vela rompe ambos extremos, no se inventa una dirección.
         if broke_high and broke_low:
-            used_highs.add(active_high[0]); used_lows.add(active_low[0])
+            used_highs.add(active_high[0])
+            used_lows.add(active_low[0])
             continue
 
         if broke_high:
             pivot_i, broken_level = active_high
-            origin = max((p for p in lows if p[0] < i), key=lambda x: x[0], default=None)
+            # active_low solo puede contener un mínimo confirmado antes de esta vela.
+            origin = active_low if active_low and active_low[0] < i else None
+            if origin is None:
+                origin = (0, data[0]["low"])
             event_type = "CHoCH" if bias == "BEARISH" else "BOS"
-            event = {"type": event_type, "direction": "ALCISTA", "broken_level": broken_level,
-                     "origin_index": origin[0] if origin else max(0, i-1),
-                     "origin_price": origin[1] if origin else data[max(0, i-1)]["low"],
-                     "break_index": i, "time": candle["time"]}
-            if event_type == "CHoCH": last_choch = event
-            else: last_bos = event
+            event = {
+                "type": event_type,
+                "direction": "ALCISTA",
+                "broken_level": broken_level,
+                "broken_pivot_index": pivot_i,
+                "origin_index": origin[0],
+                "origin_price": origin[1],
+                "break_index": i,
+                "time": candle["time"],
+            }
+            if event_type == "CHoCH":
+                last_choch = event
+            else:
+                last_bos = event
             bias = "BULLISH"
             used_highs.add(pivot_i)
 
         elif broke_low:
             pivot_i, broken_level = active_low
-            origin = max((p for p in highs if p[0] < i), key=lambda x: x[0], default=None)
+            # active_high solo puede contener un máximo confirmado antes de esta vela.
+            origin = active_high if active_high and active_high[0] < i else None
+            if origin is None:
+                origin = (0, data[0]["high"])
             event_type = "CHoCH" if bias == "BULLISH" else "BOS"
-            event = {"type": event_type, "direction": "BAJISTA", "broken_level": broken_level,
-                     "origin_index": origin[0] if origin else max(0, i-1),
-                     "origin_price": origin[1] if origin else data[max(0, i-1)]["high"],
-                     "break_index": i, "time": candle["time"]}
-            if event_type == "CHoCH": last_choch = event
-            else: last_bos = event
+            event = {
+                "type": event_type,
+                "direction": "BAJISTA",
+                "broken_level": broken_level,
+                "broken_pivot_index": pivot_i,
+                "origin_index": origin[0],
+                "origin_price": origin[1],
+                "break_index": i,
+                "time": candle["time"],
+            }
+            if event_type == "CHoCH":
+                last_choch = event
+            else:
+                last_bos = event
             bias = "BEARISH"
             used_lows.add(pivot_i)
 
-    # Evento solo si la ultima vela cerrada acaba de confirmar una ruptura.
     latest_event = None
     for candidate in (last_bos, last_choch):
         if candidate and candidate["break_index"] == len(data) - 1:
             latest_event = candidate
-    return {"bias": bias, "highs": highs, "lows": lows,
-            "last_bos": last_bos, "last_choch": last_choch, "event": latest_event}
+
+    return {
+        "bias": bias,
+        "highs": highs,
+        "lows": lows,
+        "last_bos": last_bos,
+        "last_choch": last_choch,
+        "event": latest_event,
+    }
 
 
 def analyze(tf, interval_ms):
@@ -230,8 +259,18 @@ def nearest_target(result):
 
 def draw_chart(tf, result):
     data_all = result["data"]
-    data = data_all[-CHART_CANDLES:]
-    offset = len(data_all) - len(data)
+    structure = result["structure"]
+    # Amplía la ventana si un último evento estructural nació antes de las
+    # últimas 100 velas, para no ocultar su vela de origen.
+    visible_start = max(0, len(data_all) - CHART_CANDLES)
+    event_starts = []
+    for event_name in ("last_bos", "last_choch"):
+        event = structure.get(event_name)
+        if event:
+            event_starts.append(event.get("origin_index", event.get("broken_pivot_index", visible_start)))
+            event_starts.append(event.get("broken_pivot_index", visible_start))
+    offset = min([visible_start] + event_starts) if event_starts else visible_start
+    data = data_all[offset:]
     fig, ax = plt.subplots(figsize=(9, 12), facecolor="#030a12")  # 3:4 vertical
     ax.set_facecolor("#06111c")
     fig.subplots_adjust(left=0.055, right=0.87, top=0.77, bottom=0.105)
@@ -268,7 +307,6 @@ def draw_chart(tf, result):
         ys = [values[j] for j in range(len(values)) if start+j >= offset]
         ax.plot(xs, ys, color=color, linewidth=width, zorder=4)
 
-    structure = result["structure"]
     visible_highs = [(i-offset, p) for i, p in structure["highs"] if offset <= i < len(data_all)]
     visible_lows = [(i-offset, p) for i, p in structure["lows"] if offset <= i < len(data_all)]
     for x, p in visible_highs[-5:]: ax.scatter(x, p, s=28, color="#ff9866", zorder=5)
@@ -291,8 +329,8 @@ def draw_chart(tf, result):
     choch = structure.get("last_choch")
     if choch and offset <= choch["break_index"] < len(data_all):
         x_break = choch["break_index"] - offset
+        pivot_x = max(0, choch["broken_pivot_index"] - offset)
         y = choch["broken_level"]
-        pivot_x = max(0, x_break - 12)
         ax.plot([pivot_x, x_break], [y, y], color="#ff35dc", linewidth=2.2,
                 linestyle=(0, (5, 4)), zorder=6)
         ax.scatter([x_break], [y], s=90, facecolors="#06111c", edgecolors="#ff35dc",
@@ -350,24 +388,50 @@ def event_key(event):
     return f"{event['type']}:{event['direction']}:{event['time']}:{event['origin_price']:.8f}"
 
 
-def send_telegram_photo(path, caption):
-    token, chat_id = os.environ.get("TELEGRAM_BOT_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID")
+def send_telegram_album(items):
+    """Envía las tres temporalidades como un único álbum de Telegram."""
+    token = os.environ.get("TELEGRAM_BOT_TOKEN")
+    chat_id = os.environ.get("TELEGRAM_CHAT_ID")
     if not token or not chat_id:
         raise RuntimeError("Faltan TELEGRAM_BOT_TOKEN o TELEGRAM_CHAT_ID en GitHub Secrets")
-    boundary = "----ParfanBTCTrendBoundary"
+    if len(items) < 2 or len(items) > 10:
+        raise ValueError("Telegram requiere entre 2 y 10 imágenes por álbum")
+
+    boundary = "----ParfanBTCTrendAlbumBoundary"
+    media = [
+        {"type": "photo", "media": f"attach://photo{index}", "caption": caption}
+        for index, (path, caption) in enumerate(items)
+    ]
     body = bytearray()
-    for key, value in (("chat_id", chat_id), ("caption", caption)):
-        body.extend(f"--{boundary}\r\nContent-Disposition: form-data; name=\"{key}\"\r\n\r\n{value}\r\n".encode())
-    with open(path, "rb") as f: photo = f.read()
-    body.extend(f"--{boundary}\r\nContent-Disposition: form-data; name=\"photo\"; filename=\"{os.path.basename(path)}\"\r\n".encode())
-    body.extend(b"Content-Type: image/png\r\n\r\n" + photo + b"\r\n")
-    body.extend(f"--{boundary}--\r\n".encode())
-    req = urllib.request.Request(f"https://api.telegram.org/bot{token}/sendPhoto", data=bytes(body),
-        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"}, method="POST")
+
+    def add_field(name, value):
+        body.extend(
+            f"--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n".encode("utf-8")
+        )
+
+    add_field("chat_id", chat_id)
+    add_field("media", json.dumps(media, ensure_ascii=False))
+
+    for index, (path, _caption) in enumerate(items):
+        with open(path, "rb") as image_file:
+            photo = image_file.read()
+        filename = os.path.basename(path)
+        body.extend(
+            f"--{boundary}\r\nContent-Disposition: form-data; name=\"photo{index}\"; filename=\"{filename}\"\r\n".encode("utf-8")
+        )
+        body.extend(b"Content-Type: image/png\r\n\r\n" + photo + b"\r\n")
+
+    body.extend(f"--{boundary}--\r\n".encode("utf-8"))
+    req = urllib.request.Request(
+        f"https://api.telegram.org/bot{token}/sendMediaGroup",
+        data=bytes(body),
+        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+        method="POST",
+    )
     with urllib.request.urlopen(req, timeout=TIMEOUT) as response:
         result = json.loads(response.read().decode("utf-8"))
-    if not result.get("ok"):
-        raise RuntimeError(f"Telegram rechazó {path}: {result}")
+    if not result.get("ok") or len(result.get("result", [])) != len(items):
+        raise RuntimeError(f"Telegram no confirmó el álbum completo: {result}")
 
 
 def caption_for(tf, result, event, trend_changed):
@@ -413,10 +477,15 @@ def main():
         # Primero genera las tres imágenes; solo después las manda, evitando envíos parciales por render.
         for tf in TIMEFRAMES:
             draw_chart(tf, results[tf])
+        album_items = []
         for tf in TIMEFRAMES:
             event = results[tf]["structure"].get("event") if event_changes[tf] else None
-            send_telegram_photo(CHART_FILES[tf], caption_for(tf, results[tf], event, trend_changes[tf]))
-            print(f"Imagen {tf} enviada a Telegram")
+            album_items.append((
+                CHART_FILES[tf],
+                caption_for(tf, results[tf], event, trend_changes[tf]),
+            ))
+        send_telegram_album(album_items)
+        print("Álbum M5 + M15 + H1 enviado a Telegram")
     else:
         print("Sin cambios de tendencia ni BOS/CHoCH nuevos. No se envian alertas.")
 
