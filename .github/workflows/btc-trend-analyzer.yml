@@ -21,7 +21,7 @@ jobs:
       - name: Descargar repositorio
         uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.ref_name }}
 
       - name: Configurar Python
         uses: actions/setup-python@v5
@@ -32,6 +32,9 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install "matplotlib>=3.8,<4"
+
+      - name: Validar sintaxis Python
+        run: python -m py_compile parfan_btc_trend.py
 
       - name: Ejecutar analizador BTC
         env:
@@ -45,5 +48,5 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add btc_trend_state.json
           git diff --cached --quiet || git commit -m "Actualizar estado BTC Trend Analyzer"
-          git pull --rebase origin main
-          git push origin HEAD:main
+          git pull --rebase origin "${GITHUB_REF_NAME}"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
