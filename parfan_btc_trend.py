@@ -171,8 +171,11 @@ def structure_analysis(data):
                      "origin_index": origin[0] if origin else max(0, i-1),
                      "origin_price": origin[1] if origin else data[max(0, i-1)]["low"],
                      "break_index": i, "time": candle["time"]}
-            if event_type == "CHoCH": last_choch = event
-            else: last_bos = event
+            if event_type == "CHoCH":
+                last_choch = event
+                last_bos = None  # invalida el BOS de la estructura anterior
+            else:
+                last_bos = event
             bias = "BULLISH"
             used_highs.add(pivot_i)
 
@@ -184,8 +187,11 @@ def structure_analysis(data):
                      "origin_index": origin[0] if origin else max(0, i-1),
                      "origin_price": origin[1] if origin else data[max(0, i-1)]["high"],
                      "break_index": i, "time": candle["time"]}
-            if event_type == "CHoCH": last_choch = event
-            else: last_bos = event
+            if event_type == "CHoCH":
+                last_choch = event
+                last_bos = None  # invalida el BOS de la estructura anterior
+            else:
+                last_bos = event
             bias = "BEARISH"
             used_lows.add(pivot_i)
 
@@ -274,7 +280,8 @@ def draw_chart(tf, result):
     for x, p in visible_highs[-5:]: ax.scatter(x, p, s=28, color="#ff9866", zorder=5)
     for x, p in visible_lows[-5:]: ax.scatter(x, p, s=28, color="#48dff2", zorder=5)
 
-    # BOS: horizontal line begins at the origin candle of the impulse, not at the break candle.
+    # BOS: solo se dibuja el BOS vigente. Tras un CHoCH, el BOS de la tendencia anterior se invalida.
+    # La línea nace en el pivot opuesto que marca el inicio del impulso y conserva su color direccional.
     bos = structure.get("last_bos")
     if bos and offset <= bos["origin_index"] < len(data_all):
         x0 = bos["origin_index"] - offset
