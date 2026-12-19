@@ -18,7 +18,7 @@
     "stage": 1,
     "side": "SHORT",
     "h1_close_ms": 1797663600000,
-    "last_m5_checked_ms": 1797720600000,
+    "last_m5_checked_ms": 1797721800000,
     "threshold_5m": 75.0,
     "rsi1h": 75.04243332794947
   },
@@ -29,14 +29,10 @@
     "stage": 0
   },
   "ENA-USDT_sequence": {
-    "stage": 2,
-    "side": "SHORT",
-    "signal_time_ms": 1797719100000
+    "stage": 0
   },
   "SUI-USDT_sequence": {
-    "stage": 2,
-    "side": "SHORT",
-    "signal_time_ms": 1797719700000
+    "stage": 0
   },
   "WLD-USDT_sequence": {
     "stage": 0
