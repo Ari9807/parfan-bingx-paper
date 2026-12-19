@@ -1,20 +1,17 @@
 {
   "15m": {
-    "candle_time": 1797715800000,
+    "candle_time": 1797717600000,
     "event_key": "CHoCH:ALCISTA:1797714000000",
-    "structure_bias": "BULLISH",
     "trend": "ALCISTA"
   },
   "1h": {
-    "candle_time": 1797710400000,
+    "candle_time": 1797714000000,
     "event_key": null,
-    "structure_bias": "BULLISH",
     "trend": "ALCISTA"
   },
   "5m": {
-    "candle_time": 1797716700000,
+    "candle_time": 1797718200000,
     "event_key": null,
-    "structure_bias": "BULLISH",
-    "trend": "ALCISTA"
+    "trend": "LATERAL"
   }
 }
