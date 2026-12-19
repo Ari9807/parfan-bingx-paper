@@ -2,6 +2,9 @@
 name: BTC Trend Analyzer
 
 on:
+  push:
+    branches:
+      - "fix/btc-trend-structure-telegram-album"
   schedule:
     - cron: "0,30 * * * *"
   workflow_dispatch:
