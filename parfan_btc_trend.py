@@ -379,7 +379,9 @@ def draw_chart(tf, result):
     for x, p in visible_highs[-5:]: ax.scatter(x, p, s=28, color="#ff9866", zorder=5)
     for x, p in visible_lows[-5:]: ax.scatter(x, p, s=28, color="#48dff2", zorder=5)
 
-    # BOS: horizontal line begins at the origin candle of the impulse, not at the break candle.
+    # BOS: nivel protegido en el origen del impulso.
+    # La línea nace en la vela que inició el movimiento y se prolonga hasta
+    # el borde derecho: si el precio vuelve y la atraviesa, invalida esa estructura.
     bos = structure.get("last_bos")
     choch = structure.get("last_choch")
     bos_label_offset = (0, 14)
@@ -387,53 +389,42 @@ def draw_chart(tf, result):
     bos_label_x = None
     choch_label_x = None
 
-    # Si BOS y CHoCH quedan próximos en el gráfico, separamos sus etiquetas
-    # verticalmente para que no se tapen entre sí.
     if bos and offset <= bos["origin_index"] < len(data_all):
         bos_x0 = bos["origin_index"] - offset
-        bos_label_x = min(bos_x0 + max(7, (len(data)-bos_x0)*0.35), len(data)-3)
+        bos_level = bos["origin_price"]
+        bos_color = "#00e6c3" if bos["direction"] == "ALCISTA" else "#ff263f"
+
+        # La línea cruza el gráfico desde el pivote de origen hasta el extremo derecho.
+        bos_line_end = len(data) - 0.2
+        ax.plot([bos_x0, bos_line_end], [bos_level, bos_level],
+                color=bos_color, linewidth=2.8, zorder=7)
+        ax.scatter([bos_x0], [bos_level], s=105, facecolors="#06111c",
+                   edgecolors=bos_color, linewidths=2.4, zorder=8)
+
+        # Ubica BOS sobre la propia línea, evitando el borde del gráfico.
+        bos_label_x = min(
+            bos_x0 + max(7, (bos_line_end - bos_x0) * 0.58),
+            len(data) - 3,
+        )
+
         if choch and offset <= choch["break_index"] < len(data_all):
             ch_break_x = choch["break_index"] - offset
             ch_pivot_x = max(0, choch["broken_pivot_index"] - offset)
-            choch_label_x = max(ch_pivot_x, ch_break_x-5)
+            choch_label_x = max(ch_pivot_x, ch_break_x - 5)
             y_span = max(c["high"] for c in data) - min(c["low"] for c in data)
             same_area = (
-                abs(bos_label_x-choch_label_x) < max(12, len(data)*0.14)
-                and abs(bos["origin_price"]-choch["broken_level"]) < max(y_span*0.06, 0.01)
+                abs(bos_label_x - choch_label_x) < max(12, len(data) * 0.14)
+                and abs(bos_level - choch["broken_level"]) < max(y_span * 0.06, 0.01)
             )
             if same_area:
                 bos_label_offset = (0, -30)
                 choch_label_offset = (0, 25)
 
-        # Colores fijos por dirección de la ruptura, iguales en M5, M15 y H1.
-        bos_color = "#00e6c3" if bos["direction"] == "ALCISTA" else "#ff263f"
-        bos_break_x = bos["break_index"] - offset
-        bos_level = bos["broken_level"]
-        ax.plot([bos_x0, bos_break_x], [bos_level, bos_level],
-                color=bos_color, linewidth=2.5, zorder=6)
-        ax.scatter([bos_break_x], [bos_level], s=95, facecolors="#06111c",
-                   edgecolors=bos_color, linewidths=2.2, zorder=7)
         ax.annotate("BOS", (bos_label_x, bos_level),
                     xytext=bos_label_offset, textcoords="offset points", ha="center",
                     color="white", fontsize=14, fontweight="bold",
                     bbox=dict(boxstyle="round,pad=0.35", fc="#07131d",
-                              ec=bos_color, lw=1.8), zorder=8)
-
-    # Nivel protegido: último mínimo creciente o máximo decreciente que sostiene la estructura.
-    # Se dibuja en blanco y se prolonga a la derecha para visualizar su posible invalidación.
-    if protected and offset <= protected["index"] < len(data_all):
-        protected_x = protected["index"] - offset
-        protected_y = protected["price"]
-        ax.plot([protected_x, len(data)-0.2], [protected_y, protected_y],
-                color="white", linewidth=2.0, alpha=0.95, zorder=6)
-        ax.scatter([protected_x], [protected_y], s=90, facecolors="#06111c",
-                   edgecolors="white", linewidths=2.0, zorder=7)
-        label_x = min(protected_x + max(8, (len(data)-protected_x)*0.62), len(data)-3)
-        ax.annotate(protected["type"], (label_x, protected_y), xytext=(0, 15),
-                    textcoords="offset points", ha="center", color="white",
-                    fontsize=10, fontweight="bold",
-                    bbox=dict(boxstyle="round,pad=0.3", fc="#07131d",
-                              ec="white", lw=1.4), zorder=8)
+                              ec=bos_color, lw=1.8), zorder=9)
 
     # Último CHoCH: nivel estructural roto, siempre magenta.
     if choch and offset <= choch["break_index"] < len(data_all):
