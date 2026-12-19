@@ -1,3 +1,4 @@
+# Diseño aprobado: cartel de tendencia elevado, BOS/CHoCH con trazado estructural.
 # -*- coding: utf-8 -*-
 """Parfan BTC Trend Analyzer — BTC-USDT / M5, M15, H1.
 Analisis informativo. Solo velas cerradas. No ejecuta operaciones.
