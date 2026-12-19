@@ -429,8 +429,10 @@ def draw_chart(tf, result):
                 linestyle=(0, (5, 4)), zorder=6)
         ax.scatter([x_break], [y], s=90, facecolors="#06111c", edgecolors="#ff35dc",
                    linewidths=2.1, zorder=7)
-        label_x = choch_label_x if choch_label_x is not None else max(pivot_x, x_break-5)
-        ax.annotate("CHoCH", (label_x, y), xytext=choch_label_offset,
+        # Posiciona la etiqueta con valores locales definidos; evita referencias
+        # a variables opcionales que no existen en esta función.
+        label_x = max(pivot_x, x_break - 5)
+        ax.annotate("CHoCH", (label_x, y), xytext=(0, 17),
                     textcoords="offset points", ha="center", color="white", fontsize=13,
                     fontweight="bold", bbox=dict(boxstyle="round,pad=0.35", fc="#07131d",
                     ec="#ff35dc", lw=1.8), zorder=8)
