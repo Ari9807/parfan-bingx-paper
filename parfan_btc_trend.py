@@ -173,7 +173,8 @@ def structure_analysis(data):
                      "break_index": i, "time": candle["time"]}
             if event_type == "CHoCH":
                 last_choch = event
-                last_bos = None  # invalida el BOS de la estructura anterior
+                # Conserva el ultimo BOS: su linea marca el origen del impulso
+                # cuyo quiebre posterior permite identificar un cambio estructural.
             else:
                 last_bos = event
             bias = "BULLISH"
@@ -189,7 +190,8 @@ def structure_analysis(data):
                      "break_index": i, "time": candle["time"]}
             if event_type == "CHoCH":
                 last_choch = event
-                last_bos = None  # invalida el BOS de la estructura anterior
+                # Conserva el ultimo BOS: su linea marca el origen del impulso
+                # cuyo quiebre posterior permite identificar un cambio estructural.
             else:
                 last_bos = event
             bias = "BEARISH"
@@ -236,11 +238,26 @@ def nearest_target(result):
 
 def draw_chart(tf, result):
     data_all = result["data"]
-    data = data_all[-CHART_CANDLES:]
-    offset = len(data_all) - len(data)
+    structure = result["structure"]
+    # Mantiene visible el origen del ultimo BOS y el ultimo CHoCH aunque sean
+    # anteriores a las 100 velas habituales del grafico.
+    chart_start = max(0, len(data_all) - CHART_CANDLES)
+    last_bos = structure.get("last_bos")
+    last_choch = structure.get("last_choch")
+    required_starts = []
+    if last_bos:
+        required_starts.append(max(0, last_bos["origin_index"] - 2))
+    if last_choch:
+        required_starts.append(max(0, last_choch["break_index"] - 18))
+    if required_starts:
+        chart_start = min(chart_start, min(required_starts))
+    data = data_all[chart_start:]
+    offset = chart_start
     fig, ax = plt.subplots(figsize=(9, 12), facecolor="#030a12")  # 3:4 vertical
     ax.set_facecolor("#06111c")
-    fig.subplots_adjust(left=0.055, right=0.87, top=0.77, bottom=0.105)
+    # Reserva una franja amplia a la derecha para que los precios no queden
+    # pegados ni tapados por el borde vertical del grafico.
+    fig.subplots_adjust(left=0.055, right=0.78, top=0.77, bottom=0.105)
 
     stamp = datetime.now(LOCAL_TZ).strftime("%d %b %Y  ·  %H:%M (UTC-3)")
     fig.text(0.5, 0.965, "BTC/USDT", ha="center", va="center", color="#f3f7fb",
@@ -274,7 +291,6 @@ def draw_chart(tf, result):
         ys = [values[j] for j in range(len(values)) if start+j >= offset]
         ax.plot(xs, ys, color=color, linewidth=width, zorder=4)
 
-    structure = result["structure"]
     visible_highs = [(i-offset, p) for i, p in structure["highs"] if offset <= i < len(data_all)]
     visible_lows = [(i-offset, p) for i, p in structure["lows"] if offset <= i < len(data_all)]
     for x, p in visible_highs[-5:]: ax.scatter(x, p, s=28, color="#ff9866", zorder=5)
@@ -318,12 +334,15 @@ def draw_chart(tf, result):
 
     ax.grid(alpha=0.13, color="#9cc5dc", linewidth=0.7)
     ax.tick_params(axis="x", bottom=False, labelbottom=False)
-    ax.tick_params(axis="y", colors="#e7f2fa", labelsize=10, left=False, right=True,
-                   labelleft=False, labelright=True, pad=8)
+    ax.tick_params(axis="y", colors="#f2f7fc", labelsize=15, left=False, right=True,
+                   labelleft=False, labelright=True, pad=13)
     ax.yaxis.tick_right()
     ax.yaxis.set_major_formatter(FuncFormatter(lambda value, _pos: f"{value:,.0f}"))
-    for spine in ax.spines.values():
-        spine.set_color("#00bfff"); spine.set_linewidth(1.8)
+    for side, spine in ax.spines.items():
+        if side == "right":
+            spine.set_visible(False)
+        else:
+            spine.set_color("#00bfff"); spine.set_linewidth(1.8)
     ax.margins(x=0.025, y=0.13)
     ax.set_xlim(-1, len(data)+2)
 
