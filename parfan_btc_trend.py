@@ -232,7 +232,14 @@ def structure_analysis(data):
             }
             if event_type == "CHoCH":
                 last_choch = event
-                protected_structure = None
+                # El CHoCH cambia el sesgo: el pivote de origen del impulso
+                # pasa a ser la estructura protegida de la nueva tendencia.
+                protected_structure = {
+                    "type": "MÍNIMO PROTEGIDO" if event["direction"] == "ALCISTA" else "MÁXIMO PROTEGIDO",
+                    "direction": event["direction"],
+                    "index": event["origin_index"],
+                    "price": event["origin_price"],
+                }
             else:
                 last_bos = event
                 protected_structure = {
@@ -263,7 +270,14 @@ def structure_analysis(data):
             }
             if event_type == "CHoCH":
                 last_choch = event
-                protected_structure = None
+                # El CHoCH cambia el sesgo: el pivote de origen del impulso
+                # pasa a ser la estructura protegida de la nueva tendencia.
+                protected_structure = {
+                    "type": "MÍNIMO PROTEGIDO" if event["direction"] == "ALCISTA" else "MÁXIMO PROTEGIDO",
+                    "direction": event["direction"],
+                    "index": event["origin_index"],
+                    "price": event["origin_price"],
+                }
             else:
                 last_bos = event
                 protected_structure = {
@@ -379,50 +393,30 @@ def draw_chart(tf, result):
     for x, p in visible_highs[-5:]: ax.scatter(x, p, s=28, color="#ff9866", zorder=5)
     for x, p in visible_lows[-5:]: ax.scatter(x, p, s=28, color="#48dff2", zorder=5)
 
-    # BOS: nivel protegido en el origen del impulso.
-    # La línea nace en la vela que inició el movimiento y se prolonga hasta
-    # el borde derecho: si el precio vuelve y la atraviesa, invalida esa estructura.
-    bos = structure.get("last_bos")
+    # BOS: dibuja SIEMPRE la estructura protegida vigente, no el último
+    # evento BOS histórico. Así, después de un CHoCH, el nivel se actualiza
+    # al pivote que originó el impulso de la nueva dirección.
+    protected = structure.get("protected_structure")
     choch = structure.get("last_choch")
-    bos_label_offset = (0, 14)
-    choch_label_offset = (0, 17)
-    bos_label_x = None
-    choch_label_x = None
 
-    if bos and offset <= bos["origin_index"] < len(data_all):
-        bos_x0 = bos["origin_index"] - offset
-        bos_level = bos["origin_price"]
-        bos_color = "#00e6c3" if bos["direction"] == "ALCISTA" else "#ff263f"
-
-        # La línea cruza el gráfico desde el pivote de origen hasta el extremo derecho.
+    if protected and offset <= protected["index"] < len(data_all):
+        bos_x0 = protected["index"] - offset
+        bos_level = protected["price"]
+        bos_color = "#00e6c3" if protected["direction"] == "ALCISTA" else "#ff263f"
         bos_line_end = len(data) - 0.2
+
         ax.plot([bos_x0, bos_line_end], [bos_level, bos_level],
                 color=bos_color, linewidth=2.8, zorder=7)
         ax.scatter([bos_x0], [bos_level], s=105, facecolors="#06111c",
                    edgecolors=bos_color, linewidths=2.4, zorder=8)
 
-        # Ubica BOS sobre la propia línea, evitando el borde del gráfico.
-        bos_label_x = min(
+        label_x = min(
             bos_x0 + max(7, (bos_line_end - bos_x0) * 0.58),
             len(data) - 3,
         )
-
-        if choch and offset <= choch["break_index"] < len(data_all):
-            ch_break_x = choch["break_index"] - offset
-            ch_pivot_x = max(0, choch["broken_pivot_index"] - offset)
-            choch_label_x = max(ch_pivot_x, ch_break_x - 5)
-            y_span = max(c["high"] for c in data) - min(c["low"] for c in data)
-            same_area = (
-                abs(bos_label_x - choch_label_x) < max(12, len(data) * 0.14)
-                and abs(bos_level - choch["broken_level"]) < max(y_span * 0.06, 0.01)
-            )
-            if same_area:
-                bos_label_offset = (0, -30)
-                choch_label_offset = (0, 25)
-
-        ax.annotate("BOS", (bos_label_x, bos_level),
-                    xytext=bos_label_offset, textcoords="offset points", ha="center",
-                    color="white", fontsize=14, fontweight="bold",
+        ax.annotate("BOS", (label_x, bos_level), xytext=(0, 14),
+                    textcoords="offset points", ha="center", color="white",
+                    fontsize=14, fontweight="bold",
                     bbox=dict(boxstyle="round,pad=0.35", fc="#07131d",
                               ec=bos_color, lw=1.8), zorder=9)
 
