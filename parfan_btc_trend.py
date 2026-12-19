@@ -293,10 +293,10 @@ def draw_chart(tf, result):
                        ec="#20bfff", lw=2.0))
     trend = result["trend"]
     trend_color = "#20e66b" if trend == "ALCISTA" else "#ff4655"
-    fig.text(0.105, 0.765, trend, ha="left", va="center",
-             color=trend_color, fontsize=17, fontweight="bold",
-             bbox=dict(boxstyle="round,pad=0.38", fc="#03120d" if trend == "ALCISTA" else "#1b080b",
-                       ec=trend_color, lw=1.8))
+    fig.text(0.095, 0.765, trend, ha="left", va="center",
+             color=trend_color, fontsize=23, fontweight="bold",
+             bbox=dict(boxstyle="round,pad=0.52", fc="#03120d" if trend == "ALCISTA" else "#1b080b",
+                       ec=trend_color, lw=2.2))
 
     # Velas reales de BingX: verde alcista y rojo bajista.
     for i, candle in enumerate(data):
