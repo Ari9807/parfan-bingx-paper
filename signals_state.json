@@ -18,7 +18,7 @@
     "stage": 1,
     "side": "SHORT",
     "h1_close_ms": 1797663600000,
-    "last_m5_checked_ms": 1797718800000,
+    "last_m5_checked_ms": 1797720600000,
     "threshold_5m": 75.0,
     "rsi1h": 75.04243332794947
   },
@@ -29,20 +29,14 @@
     "stage": 0
   },
   "ENA-USDT_sequence": {
-    "stage": 1,
+    "stage": 2,
     "side": "SHORT",
-    "h1_close_ms": 1797717600000,
-    "last_m5_checked_ms": 1797718800000,
-    "threshold_5m": 75.0,
-    "rsi1h": 83.29147557923739
+    "signal_time_ms": 1797719100000
   },
   "SUI-USDT_sequence": {
-    "stage": 1,
+    "stage": 2,
     "side": "SHORT",
-    "h1_close_ms": 1797645600000,
-    "last_m5_checked_ms": 1797719100000,
-    "threshold_5m": 75.0,
-    "rsi1h": 75.91074185523348
+    "signal_time_ms": 1797719700000
   },
   "WLD-USDT_sequence": {
     "stage": 0
