@@ -33,25 +33,73 @@ TIMEOUT = 25
 LOCAL_TZ = timezone(timedelta(hours=-3))
 
 
+LAST_BINGX_REQUEST_AT = 0.0
+MIN_BINGX_REQUEST_INTERVAL = 2.5
+BINGX_MAX_ATTEMPTS = 5
+
+
 def bingx_get(url):
+    """Consulta BingX con limitador global y backoff ante rate limits."""
+    global LAST_BINGX_REQUEST_AT
     last_error = "error desconocido"
-    for attempt in range(4):
-        req = urllib.request.Request(url, headers={"User-Agent": "ParfanBTCTrendAnalyzer/2.0"})
+
+    for attempt in range(BINGX_MAX_ATTEMPTS):
+        # Las tres temporalidades se consultan secuencialmente y con espacio entre solicitudes.
+        elapsed = time.monotonic() - LAST_BINGX_REQUEST_AT
+        if elapsed < MIN_BINGX_REQUEST_INTERVAL:
+            time.sleep(MIN_BINGX_REQUEST_INTERVAL - elapsed)
+
+        req = urllib.request.Request(
+            url,
+            headers={"User-Agent": "ParfanBTCTrendAnalyzer/2.1", "Accept": "application/json"},
+        )
+        LAST_BINGX_REQUEST_AT = time.monotonic()
+
         try:
             with urllib.request.urlopen(req, timeout=TIMEOUT) as response:
                 payload = json.loads(response.read().decode("utf-8"))
-            if payload.get("code") != 0:
-                raise RuntimeError(f"BingX {payload.get('code')}: {payload.get('msg', 'Error')}")
-            return payload.get("data", [])
+
+            code = payload.get("code", 0)
+            if code == 0:
+                return payload.get("data", [])
+
+            message = str(payload.get("msg", "Error"))
+            last_error = f"BingX {code}: {message}"
+
+            # BingX 100410 indica exceso de solicitudes. No abortar: esperar y reintentar.
+            retryable = str(code) in ("100410", "100429") or str(code).startswith("5")
+            if not retryable:
+                raise RuntimeError(last_error)
+
         except urllib.error.HTTPError as exc:
             last_error = f"HTTP {exc.code}: {exc.reason}"
             if exc.code not in (418, 429) and exc.code < 500:
                 raise RuntimeError(last_error) from exc
+            retry_after = exc.headers.get("Retry-After") if exc.headers else None
+            if retry_after:
+                try:
+                    delay = max(float(retry_after), 1.0)
+                except ValueError:
+                    delay = min(8 * (2 ** attempt), 45)
+            else:
+                delay = min(8 * (2 ** attempt), 45)
         except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
             last_error = str(exc)
-        if attempt < 3:
-            time.sleep(2 ** (attempt + 1))
-    raise RuntimeError(f"No se pudo consultar BingX: {last_error}")
+            delay = min(4 * (2 ** attempt), 30)
+        else:
+            delay = min(8 * (2 ** attempt), 45)
+
+        if attempt < BINGX_MAX_ATTEMPTS - 1:
+            print(
+                f"BingX temporalmente limitado o inestable. "
+                f"Reintento {attempt + 1}/{BINGX_MAX_ATTEMPTS - 1} "
+                f"en {delay:.0f}s. Detalle: {last_error}"
+            )
+            time.sleep(delay)
+
+    raise RuntimeError(
+        f"BingX siguió rechazando las solicitudes tras {BINGX_MAX_ATTEMPTS} intentos: {last_error}"
+    )
 
 
 def get_candles(interval, interval_ms, limit=250):
