@@ -46,6 +46,7 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          PARFAN_TEST_IMAGES: "1"
         run: python parfan_btc_trend.py
 
       - name: Guardar estado de tendencias
