@@ -5,6 +5,12 @@ on:
   schedule:
     - cron: "0,30 * * * *"
   workflow_dispatch:
+    inputs:
+      force_telegram_test:
+        description: "Enviar siempre las tres imágenes de prueba a Telegram"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -37,6 +43,7 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          FORCE_TELEGRAM_TEST: ${{ inputs.force_telegram_test }}
         run: python parfan_btc_trend.py
 
       - name: Guardar estado de tendencias
