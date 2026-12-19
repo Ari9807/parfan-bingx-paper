@@ -1,10 +1,5 @@
 # -*- coding: utf-8 -*-
-"""
-BTC TREND ANALYZER
-BTC-USDT | 5m, 15m, 1h | EMA/ADX/RSI + estructura BOS/CHoCH.
-Envía una imagen cuadrada a Telegram cuando cambia la tendencia o aparece un BOS/CHoCH nuevo.
-No ejecuta operaciones.
-"""
+""" BTC TREND ANALYZER BTC-USDT | 5m, 15m, 1h | EMA/ADX/RSI + estructura BOS/CHoCH. Env铆a una imagen cuadrada a Telegram cuando cambia la tendencia o aparece un BOS/CHoCH nuevo. No ejecuta operaciones. """
 import json
 import os
 import time
@@ -180,7 +175,7 @@ def structure_analysis(data):
                               "level": latest_low[1], "index": i, "time": data[i]["time"]}
                 used_low = latest_low
 
-    # Detecta ruptura nueva en la última vela cerrada contra los pivotes vigentes.
+    # Detecta ruptura nueva en la 煤ltima vela cerrada contra los pivotes vigentes.
     confirmed_highs = [(idx, p) for idx, p in highs if idx + PIVOT_RIGHT < len(data)]
     confirmed_lows = [(idx, p) for idx, p in lows if idx + PIVOT_RIGHT < len(data)]
     recent_event = None
@@ -248,7 +243,7 @@ def event_key(result):
 
 
 def draw_chart(results, changes, initial):
-    """Genera una lámina cuadrada 1:1 con tres marcos y resumen inferior."""
+    """Genera una l谩mina cuadrada 1:1 con tres marcos y resumen inferior."""
     from matplotlib.gridspec import GridSpec
     from matplotlib.patches import FancyBboxPatch
 
@@ -258,12 +253,12 @@ def draw_chart(results, changes, initial):
                   left=0.035, right=0.965, top=0.81, bottom=0.055)
     fig.text(0.5, 0.965, "BTC/USDT", ha="center", va="center",
              color="white", fontsize=27, fontweight="bold")
-    fig.text(0.5, 0.925, "ANÁLISIS DE TENDENCIA Y ESTRUCTURA",
+    fig.text(0.5, 0.925, "AN脕LISIS DE TENDENCIA Y ESTRUCTURA",
              ha="center", va="center", color="#d9f3ff", fontsize=15, fontweight="bold")
-    fig.text(0.5, 0.887, "BOS  /  CHoCH", ha="center", va="center",
+    fig.text(0.5, 0.887, "BOS / CHoCH", ha="center", va="center",
              color="white", fontsize=13, fontweight="bold",
              bbox=dict(boxstyle="round,pad=0.45", fc="#0646bd", ec="#168cff", lw=1.5))
-    stamp = datetime.now(timezone(timedelta(hours=-3))).strftime("%d %b %Y  ·  %H:%M (UTC-03)")
+    stamp = datetime.now(timezone(timedelta(hours=-3))).strftime("%d %b %Y 路 %H:%M (UTC-03)")
     fig.text(0.965, 0.985, stamp, ha="right", va="top", color="#b8d9e9", fontsize=8)
 
     trend_colors = {"ALCISTA": "#00e676", "BAJISTA": "#ff334f", "LATERAL": "#ffd43b"}
@@ -303,7 +298,7 @@ def draw_chart(results, changes, initial):
         for x, price in visible_lows[-4:]:
             ax.scatter(x, price, s=13, color="#70d6ff", zorder=4)
 
-        # Zonas visuales aproximadas basadas en los últimos pivotes confirmados.
+        # Zonas visuales aproximadas basadas en los 煤ltimos pivotes confirmados.
         if visible_highs:
             level = visible_highs[-1][1]
             band = max(item["price"] * 0.0012, (max(c["high"] for c in data)-min(c["low"] for c in data))*0.025)
@@ -326,7 +321,7 @@ def draw_chart(results, changes, initial):
         ax.set_title(titles[tf], color="white", fontsize=11, fontweight="bold", pad=9)
         ax.text(0.04, 0.96, item["trend"], transform=ax.transAxes, ha="left", va="top",
                 color=trend_colors[item["trend"]], fontsize=9, fontweight="bold")
-        ax.text(0.96, 0.96, f"RSI {item['rsi']:.0f}  ADX {item['adx']:.0f}",
+        ax.text(0.96, 0.96, f"RSI {item['rsi']:.0f} ADX {item['adx']:.0f}",
                 transform=ax.transAxes, ha="right", va="top", color="#e7f4ff", fontsize=7)
         ax.grid(alpha=0.12, color="#9cc5dc")
         ax.tick_params(axis="x", bottom=False, labelbottom=False)
@@ -351,7 +346,7 @@ def draw_chart(results, changes, initial):
         summary_ax.text(0.12, y, tf.upper()+":", color="white", fontsize=12, fontweight="bold")
         summary_ax.text(0.43, y, it["trend"], color=trend_colors[it["trend"]], fontsize=11, fontweight="bold")
 
-    # Conclusión central: alineación o divergencia de marcos.
+    # Conclusi贸n central: alineaci贸n o divergencia de marcos.
     conclusion_ax = fig.add_subplot(gs[1, 1])
     conclusion_ax.set_facecolor("#07131f")
     conclusion_ax.set_xticks([]); conclusion_ax.set_yticks([])
@@ -363,9 +358,9 @@ def draw_chart(results, changes, initial):
         headline, color = "PREDOMINIO BAJISTA", "#ff4055"
     else:
         headline, color = "MERCADO MIXTO / LATERAL", "#ffd43b"
-    conclusion_ax.text(0.5, 0.88, "CONCLUSIÓN", color="white", ha="center", fontsize=12, fontweight="bold")
+    conclusion_ax.text(0.5, 0.88, "CONCLUSI脫N", color="white", ha="center", fontsize=12, fontweight="bold")
     conclusion_ax.text(0.5, 0.63, headline, color=color, ha="center", fontsize=10, fontweight="bold", wrap=True)
-    details = " · ".join(f"{tf.upper()}: {results[tf]['structure']['bias']}" for tf in TIMEFRAMES)
+    details = " 路 ".join(f"{tf.upper()}: {results[tf]['structure']['bias']}" for tf in TIMEFRAMES)
     conclusion_ax.text(0.5, 0.34, details, color="#dcecf7", ha="center", va="center", fontsize=9, wrap=True)
     conclusion_ax.text(0.5, 0.12, "Confirmar rupturas con vela cerrada", color="#8feaff", ha="center", fontsize=8)
 
@@ -376,9 +371,9 @@ def draw_chart(results, changes, initial):
     for sp in legend_ax.spines.values(): sp.set_color("#13bdf5")
     legend_ax.text(0.5, 0.88, "LEYENDA", color="white", ha="center", fontsize=12, fontweight="bold")
     legend_ax.text(0.08, 0.67, "BOS", color="white", fontsize=10, fontweight="bold")
-    legend_ax.text(0.38, 0.67, "Ruptura / continuación", color="#dcecf7", fontsize=8)
+    legend_ax.text(0.38, 0.67, "Ruptura / continuaci贸n", color="#dcecf7", fontsize=8)
     legend_ax.text(0.08, 0.46, "CHoCH", color="#ff58e8", fontsize=10, fontweight="bold")
-    legend_ax.text(0.38, 0.46, "Cambio de carácter", color="#dcecf7", fontsize=8)
+    legend_ax.text(0.38, 0.46, "Cambio de car谩cter", color="#dcecf7", fontsize=8)
     legend_ax.add_patch(Rectangle((0.08, 0.25), 0.20, 0.07, transform=legend_ax.transAxes,
                                   facecolor="#00cfff", alpha=0.35, edgecolor="#00cfff"))
     legend_ax.text(0.38, 0.28, "Demanda / soporte", color="#dcecf7", fontsize=8, va="center")
@@ -386,7 +381,7 @@ def draw_chart(results, changes, initial):
                                   facecolor="#ff334f", alpha=0.30, edgecolor="#ff334f"))
     legend_ax.text(0.38, 0.13, "Oferta / resistencia", color="#dcecf7", fontsize=8, va="center")
 
-    fig.text(0.5, 0.018, "BTC-USDT  ·  Solo velas cerradas  ·  Análisis informativo; no ejecuta operaciones",
+    fig.text(0.5, 0.018, "BTC-USDT 路 Solo velas cerradas 路 An谩lisis informativo; no ejecuta operaciones",
              ha="center", color="#9bb8ca", fontsize=7)
     fig.savefig(CHART_FILE, dpi=160, facecolor=fig.get_facecolor(), format="png")
     plt.close(fig)
@@ -419,11 +414,11 @@ def send_telegram_photo(caption):
     with urllib.request.urlopen(req, timeout=TIMEOUT) as response:
         result = json.loads(response.read().decode("utf-8"))
     if not result.get("ok"):
-        raise RuntimeError(f"Telegram rechazó la imagen: {result}")
+        raise RuntimeError(f"Telegram rechaz贸 la imagen: {result}")
 
 
 def make_caption(results, trend_changes, event_changes, initial):
-    lines = ["BTC/USDT — ANÁLISIS DE TENDENCIA Y ESTRUCTURA"]
+    lines = ["BTC/USDT 鈥� AN脕LISIS DE TENDENCIA Y ESTRUCTURA"]
     if initial:
         lines.append("Estado inicial")
     for tf in TIMEFRAMES:
@@ -433,4 +428,88 @@ def make_caption(results, trend_changes, event_changes, initial):
         if tf in trend_changes:
             status.append("CAMBIO DE TENDENCIA")
         if tf in event_changes and event:
-            status.append(f
+                        status.append(
+                f"{event['type']} {event['direction']} "
+                f"en {event['level']:,.2f}"
+            )
+
+        lines.append(
+            f"\n{tf.upper()} | {r['trend']} | "
+            f"Precio: {r['price']:,.2f}"
+        )
+        lines.append(
+            f"RSI: {r['rsi']:.1f} | ADX: {r['adx']:.1f} | "
+            f"EMA 20: {r['ema20']:.2f} | EMA 50: {r['ema50']:.2f}"
+        )
+        lines.append(f"Estructura: {r['structure']['bias']}")
+
+        if event:
+            lines.append(
+                f"Último evento: {event['type']} "
+                f"{event['direction']} a {event['level']:,.2f}"
+            )
+
+        if status:
+            lines.append("Aviso: " + " / ".join(status))
+
+    return "\n".join(lines)
+
+
+def main():
+    previous = load_state()
+    results = {}
+    errors = []
+
+    for tf, interval_ms in TIMEFRAMES.items():
+        try:
+            results[tf] = analyze(tf, interval_ms)
+        except Exception as exc:
+            errors.append(f"{tf}: {exc}")
+
+    if errors:
+        raise RuntimeError(
+            "No se analizaron todas las temporalidades: "
+            + " | ".join(errors)
+        )
+
+    initial = not any(tf in previous for tf in TIMEFRAMES)
+    trend_changes = []
+    event_changes = []
+    updated = dict(previous)
+
+    for tf, result in results.items():
+        old = previous.get(tf, {})
+
+        if initial or old.get("trend") != result["trend"]:
+            trend_changes.append(tf)
+
+        current_event_key = event_key(result)
+
+        if current_event_key and current_event_key != old.get("event_key"):
+            event_changes.append(tf)
+
+        updated[tf] = {
+            "trend": result["trend"],
+            "structure_bias": result["structure"]["bias"],
+            "event_key": current_event_key or old.get("event_key"),
+            "candle_time": result["candle_time"],
+        }
+
+    if initial or trend_changes or event_changes:
+        draw_chart(results, trend_changes, initial)
+        caption = make_caption(
+            results, trend_changes, event_changes, initial
+        )
+        send_telegram_photo(caption)
+        print("Imagen enviada a Telegram.")
+    else:
+        print(
+            "Sin cambios de tendencia ni BOS/CHoCH nuevos. "
+            "No se envía alerta."
+        )
+
+    save_state(updated)
+
+
+if __name__ == "__main__":
+    main()
