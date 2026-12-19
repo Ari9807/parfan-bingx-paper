@@ -223,6 +223,13 @@ def analyze(tf, interval_ms):
             "structure": structure, "candle_time": data[-1]["time"]}
 
 
+
+def has_directional_structure(result):
+    """Solo habilita gráficos con tendencia y estructura en la misma dirección."""
+    trend = result["trend"]
+    bias = result["structure"].get("bias")
+    return (trend == "ALCISTA" and bias == "BULLISH") or (trend == "BAJISTA" and bias == "BEARISH")
+
 def nearest_target(result):
     data = result["data"]
     price = data[-1]["close"]
@@ -420,38 +427,47 @@ def main():
     if len(results) != len(TIMEFRAMES):
         raise RuntimeError("Analisis incompleto; no se envian imagenes ni se actualiza estado. " + "; ".join(errors))
 
+    # Excluye rangos, consolidaciones y temporalidades sin estructura direccional confirmada.
+    eligible = {tf: result for tf, result in results.items() if has_directional_structure(result)}
+    updated = dict(previous)
     initial = not any(tf in previous for tf in TIMEFRAMES)
     trend_changes, event_changes = {}, {}
-    updated = dict(previous)
     for tf, result in results.items():
         old = previous.get(tf, {})
-        trend_changed = initial or old.get("trend") != result["trend"]
         event = result["structure"].get("event")
         key = event_key(event)
-        event_changed = bool(key and key != old.get("event_key"))
-        trend_changes[tf] = trend_changed
-        event_changes[tf] = event_changed
         updated[tf] = {"trend": result["trend"], "event_key": key or old.get("event_key"),
                        "candle_time": result["candle_time"]}
 
     force_test = os.environ.get("FORCE_TELEGRAM_TEST", "").strip().lower() in ("1", "true", "yes", "on")
+    if not eligible:
+        print("Sin estructuras alcistas o bajistas confirmadas. No se generan ni envian imagenes.")
+        save_state(updated)
+        return
+
+    for tf, result in eligible.items():
+        old = previous.get(tf, {})
+        trend_changes[tf] = initial or old.get("trend") != result["trend"]
+        event = result["structure"].get("event")
+        key = event_key(event)
+        event_changes[tf] = bool(key and key != old.get("event_key"))
+
     should_send = force_test or initial or any(trend_changes.values()) or any(event_changes.values())
     if should_send:
-        # Primero genera las tres imágenes; solo después las manda, evitando envíos parciales por render.
-        for tf in TIMEFRAMES:
-            draw_chart(tf, results[tf])
-        for tf in TIMEFRAMES:
-            event = results[tf]["structure"].get("event") if event_changes[tf] else None
-            caption = caption_for(tf, results[tf], event, trend_changes[tf])
+        # Solo genera gráficos direccionales; los laterales no se dibujan ni se envian.
+        for tf, result in eligible.items():
+            draw_chart(tf, result)
+        for tf, result in eligible.items():
+            event = result["structure"].get("event") if event_changes[tf] else None
+            caption = caption_for(tf, result, event, trend_changes[tf])
             if force_test:
                 caption = "PRUEBA MANUAL — " + caption
             send_telegram_photo(CHART_FILES[tf], caption)
             print(f"Imagen {tf} enviada a Telegram" + (" (prueba manual)" if force_test else ""))
     else:
-        print("Sin cambios de tendencia ni BOS/CHoCH nuevos. No se envian alertas.")
+        print("Sin cambios direccionales ni BOS/CHoCH nuevos. No se envian alertas.")
 
     save_state(updated)
-
 
 if __name__ == "__main__":
     main()
