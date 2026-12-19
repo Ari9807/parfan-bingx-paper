@@ -274,37 +274,50 @@ def draw_chart(tf, result):
     ax.axhline(last_price, color="#a64b59", linewidth=0.8,
                linestyle=(0, (1, 3)), alpha=0.85, zorder=1)
 
-    # BOS: linea desde la mecha del origen del impulso, al precio de origen.
+    # Dibuja BOS y CHoCH con sus niveles reales. Si quedan cerca,
+    # separa visualmente las etiquetas sin alterar la altura de las lineas.
     bos = structure.get("last_bos")
-    if bos and offset <= bos["origin_index"] < len(data_all):
-        x0 = bos["origin_index"] - offset
-        y = float(bos["origin_price"])
-        color = "#26c6da" if bos["direction"] == "ALCISTA" else "#e34b5b"
-        ax.plot([x0, len(data) + 1.1], [y, y], color=color, linewidth=2.1, zorder=6)
-        ax.annotate("BOS", (min(x0 + 3, len(data)-1), y), xytext=(0, 11),
-                    textcoords="offset points", color="white", fontsize=13,
-                    fontweight="bold", ha="left", zorder=8)
-        ax.annotate(f"{y:,.2f}", (len(data)+1.05, y), xytext=(5,0),
-                    textcoords="offset points", color="white", fontsize=12,
-                    fontweight="bold", ha="left", va="center", clip_on=False,
-                    bbox=dict(boxstyle="square,pad=0.3", fc=color, ec=color), zorder=10)
-
-    # CHoCH: linea en el nivel del pivot estructural quebrado, desde ese pivot.
     choch = structure.get("last_choch")
-    if choch:
-        pivot_index = choch.get("pivot_index", choch["break_index"])
-        if offset <= pivot_index < len(data_all):
-            x0 = pivot_index - offset
-            y = float(choch["broken_level"])
-            color = "#26c6da" if choch["direction"] == "ALCISTA" else "#e34b5b"
-            ax.plot([x0, len(data) + 1.1], [y, y], color=color, linewidth=2.1, zorder=6)
-            ax.annotate("CHoCH", (min(x0 + 3, len(data)-1), y), xytext=(0, 11),
-                        textcoords="offset points", color="white", fontsize=13,
-                        fontweight="bold", ha="left", zorder=8)
-            ax.annotate(f"{y:,.2f}", (len(data)+1.05, y), xytext=(5,0),
-                        textcoords="offset points", color="white", fontsize=12,
-                        fontweight="bold", ha="left", va="center", clip_on=False,
-                        bbox=dict(boxstyle="square,pad=0.3", fc=color, ec=color), zorder=10)
+    plotted = []
+    for key, event, label in (("bos", bos, "BOS"), ("choch", choch, "CHoCH")):
+        if not event:
+            continue
+        if key == "bos":
+            anchor_index = event.get("origin_index")
+            level = float(event["origin_price"])
+        else:
+            anchor_index = event.get("pivot_index", event["break_index"])
+            level = float(event["broken_level"])
+        if anchor_index is None or not (offset <= anchor_index < len(data_all)):
+            continue
+        x0 = anchor_index - offset
+        color = "#26c6da" if event["direction"] == "ALCISTA" else "#e34b5b"
+        ax.plot([x0, len(data) + 1.1], [level, level], color=color,
+                linewidth=2.1, solid_capstyle="butt", zorder=6)
+        plotted.append((key, label, event, x0, level, color))
+
+    close_levels = (len(plotted) == 2 and
+                    abs(plotted[0][4] - plotted[1][4]) <= (max(highs) - min(lows)) * 0.035)
+    for key, label, event, x0, level, color in plotted:
+        # BOS arriba y CHoCH abajo cuando comparten una zona de precio.
+        if close_levels:
+            label_offset = 15 if key == "bos" else -17
+            price_offset = 12 if key == "bos" else -12
+        else:
+            label_offset = 11
+            price_offset = 0
+        ax.annotate(label, (min(x0 + 3, len(data)-1), level),
+                    xytext=(0, label_offset), textcoords="offset points",
+                    color="white", fontsize=13, fontweight="bold",
+                    ha="left", va="center", zorder=9,
+                    bbox=dict(boxstyle="round,pad=0.18", fc="#080808",
+                              ec=color, lw=0.9))
+        ax.annotate(f"{level:,.2f}", (len(data)+1.05, level),
+                    xytext=(5, price_offset), textcoords="offset points",
+                    color="white", fontsize=12, fontweight="bold",
+                    ha="left", va="center", clip_on=False,
+                    bbox=dict(boxstyle="square,pad=0.3", fc=color, ec=color),
+                    zorder=10)
 
     # Escala de precios a la derecha y eje temporal abajo, sin adornos extra.
     ax.set_xlim(-1, len(data) + 2.5)
