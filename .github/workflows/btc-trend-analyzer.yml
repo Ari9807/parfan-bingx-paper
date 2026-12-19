@@ -1,0 +1,49 @@
+
+name: BTC Trend Analyzer
+
+on:
+  schedule:
+    - cron: "0,30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: btc-trend-analyzer
+  cancel-in-progress: false
+
+jobs:
+  trend-analysis:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Instalar dependencias
+        run: |
+          python -m pip install --upgrade pip
+          pip install "matplotlib>=3.8,<4"
+
+      - name: Ejecutar analizador BTC
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python btc_trend_analyzer.py
+
+      - name: Guardar estado de tendencias
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add btc_trend_state.json
+          git diff --cached --quiet || git commit -m "Actualizar estado BTC Trend Analyzer"
+          git pull --rebase origin main
+          git push origin HEAD:main
