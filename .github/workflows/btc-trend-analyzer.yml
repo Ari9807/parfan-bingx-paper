@@ -2,6 +2,11 @@
 name: BTC Trend Analyzer
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "parfan_btc_trend.py"
+      - ".github/workflows/btc-trend-analyzer.yml"
   schedule:
     - cron: "0,30 * * * *"
   workflow_dispatch:
@@ -43,7 +48,7 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          FORCE_TELEGRAM_TEST: ${{ inputs.force_telegram_test }}
+          FORCE_TELEGRAM_TEST: ${{ github.event_name == 'push' || inputs.force_telegram_test }}
         run: python parfan_btc_trend.py
 
       - name: Guardar estado de tendencias
