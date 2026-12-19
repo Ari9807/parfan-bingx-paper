@@ -314,11 +314,15 @@ def draw_chart(tf, result):
     plotted = []
 
     if choch:
-        # El nivel CHoCH siempre es el pivot estructural quebrado.
+        # CHoCH: segmento horizontal desde la vela del pivote quebrado
+        # hasta la vela que confirma la ruptura; nunca continúa al eje de precios.
         ci = choch.get("pivot_index", choch["break_index"])
+        bi = choch["break_index"]
         cy = float(choch["broken_level"])
-        if ci is not None and offset <= ci < len(data_all):
-            plotted.append(("choch", "CHoCH", ci-offset, cy, "#ec35e8", choch["direction"]))
+        if (ci is not None and bi is not None and
+                offset <= ci < len(data_all) and offset <= bi < len(data_all)):
+            plotted.append(("choch", "CHoCH", ci-offset, bi-offset, cy,
+                            "#ec35e8", choch["direction"]))
 
         # Para la estructura vigente, el BOS visual es el extremo del impulso
         # que produjo el CHoCH. No reutilizar un BOS viejo de la tendencia opuesta.
@@ -326,20 +330,20 @@ def draw_chart(tf, result):
         oy = float(choch["origin_price"])
         if oi is not None and offset <= oi < len(data_all):
             bullish = choch["direction"] == "ALCISTA"
-            plotted.append(("bos", "BOS", oi-offset, oy,
+            plotted.append(("bos", "BOS", oi-offset, len(data) + 1.0, oy,
                             "#19e6df" if bullish else "#ff4655", choch["direction"]))
     elif bos:
         # Si todavía no existe CHoCH, mostrar el último BOS confirmado.
         oi = bos.get("origin_index")
         oy = float(bos["origin_price"])
         if oi is not None and offset <= oi < len(data_all):
-            plotted.append(("bos", "BOS", oi-offset, oy,
+            plotted.append(("bos", "BOS", oi-offset, len(data) + 1.0, oy,
                             "#19e6df" if bos["direction"] == "ALCISTA" else "#ff4655",
                             bos["direction"]))
 
-    # BOS y CHoCH tienen niveles distintos y se dibujan desde sus anclas reales.
-    for key, label, x0, level, color, direction in plotted:
-        ax.plot([x0, len(data) + 1.0], [level, level], color=color,
+    # BOS se prolonga al eje de precios; CHoCH termina exactamente en la vela de ruptura.
+    for key, label, x0, x1, level, color, direction in plotted:
+        ax.plot([x0, x1], [level, level], color=color,
                 linewidth=2.2, linestyle=(0, (5, 3)) if key == "choch" else "-",
                 solid_capstyle="butt", zorder=7)
         ax.scatter([x0], [level], s=42, facecolors="#06111a",
