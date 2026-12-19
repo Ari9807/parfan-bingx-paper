@@ -6,7 +6,7 @@
     "stage": 1,
     "side": "SHORT",
     "h1_close_ms": 1797645600000,
-    "last_m5_checked_ms": 1797653700000,
+    "last_m5_checked_ms": 1797656100000,
     "threshold_5m": 75.0,
     "rsi1h": 76.21867025996644
   },
@@ -35,16 +35,13 @@
     "stage": 1,
     "side": "SHORT",
     "h1_close_ms": 1797645600000,
-    "last_m5_checked_ms": 1797654000000,
+    "last_m5_checked_ms": 1797656400000,
     "threshold_5m": 75.0,
     "rsi1h": 75.91074185523348
   },
   "WLD-USDT_sequence": {
-    "stage": 1,
+    "stage": 2,
     "side": "SHORT",
-    "h1_close_ms": 1797652800000,
-    "last_m5_checked_ms": 1797652800000,
-    "threshold_5m": 75.0,
-    "rsi1h": 76.25440622858815
+    "signal_time_ms": 1797653400000
   }
 }
