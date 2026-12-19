@@ -307,37 +307,44 @@ def draw_chart(tf, result):
         ax.add_patch(Rectangle((i - 0.34, body_low), 0.68, body_height,
                                facecolor=color, edgecolor=color, linewidth=0.65, zorder=4))
 
-    # BOS: línea desde la mecha/pivote de origen del impulso.
-    # CHoCH: nivel exacto del pivote estructural quebrado.
+    # CHoCH marca el nivel roto. BOS marca el origen del impulso que produjo
+    # ese cambio: en alcista queda debajo (verde agua); en bajista, encima (rojo).
+    choch = structure.get("last_choch")
+    bos = structure.get("last_bos")
     plotted = []
-    for key, event, label in (("choch", structure.get("last_choch"), "CHoCH"),
-                              ("bos", structure.get("last_bos"), "BOS")):
-        if not event:
-            continue
-        if key == "bos":
-            anchor_index = event.get("origin_index")
-            level = float(event["origin_price"])
-            color = "#19e6df" if event["direction"] == "ALCISTA" else "#ff4655"
-        else:
-            anchor_index = event.get("pivot_index", event["break_index"])
-            level = float(event["broken_level"])
-            color = "#ec35e8"
-        if anchor_index is None or not (offset <= anchor_index < len(data_all)):
-            continue
-        x0 = anchor_index - offset
-        ax.plot([x0, len(data) + 1.0], [level, level], color=color,
-                linewidth=2.0, linestyle=(0, (5, 3)) if key == "choch" else "-",
-                solid_capstyle="butt", zorder=7)
-        plotted.append((key, label, event, x0, level, color))
 
-    # Separación de rótulos para que nunca se lean juntos como "BOSCH".
-    close_levels = (len(plotted) == 2 and
-                    abs(plotted[0][4] - plotted[1][4]) <= max((ymax-ymin)*0.07, price*0.0005))
-    for key, label, event, x0, level, color in plotted:
-        label_offset = (18 if key == "bos" else -19) if close_levels else 12
-        price_offset = (10 if key == "bos" else -10) if close_levels else 0
+    if choch:
+        # El nivel CHoCH siempre es el pivot estructural quebrado.
+        ci = choch.get("pivot_index", choch["break_index"])
+        cy = float(choch["broken_level"])
+        if ci is not None and offset <= ci < len(data_all):
+            plotted.append(("choch", "CHoCH", ci-offset, cy, "#ec35e8", choch["direction"]))
+
+        # Para la estructura vigente, el BOS visual es el extremo del impulso
+        # que produjo el CHoCH. No reutilizar un BOS viejo de la tendencia opuesta.
+        oi = choch.get("origin_index")
+        oy = float(choch["origin_price"])
+        if oi is not None and offset <= oi < len(data_all):
+            bullish = choch["direction"] == "ALCISTA"
+            plotted.append(("bos", "BOS", oi-offset, oy,
+                            "#19e6df" if bullish else "#ff4655", choch["direction"]))
+    elif bos:
+        # Si todavía no existe CHoCH, mostrar el último BOS confirmado.
+        oi = bos.get("origin_index")
+        oy = float(bos["origin_price"])
+        if oi is not None and offset <= oi < len(data_all):
+            plotted.append(("bos", "BOS", oi-offset, oy,
+                            "#19e6df" if bos["direction"] == "ALCISTA" else "#ff4655",
+                            bos["direction"]))
+
+    # BOS y CHoCH tienen niveles distintos y se dibujan desde sus anclas reales.
+    for key, label, x0, level, color, direction in plotted:
+        ax.plot([x0, len(data) + 1.0], [level, level], color=color,
+                linewidth=2.2, linestyle=(0, (5, 3)) if key == "choch" else "-",
+                solid_capstyle="butt", zorder=7)
         ax.scatter([x0], [level], s=42, facecolors="#06111a",
                    edgecolors=color, linewidths=1.8, zorder=9)
+        label_offset = 13 if key == "choch" else -15
         ax.annotate(label, (min(x0 + 2, len(data)-1), level),
                     xytext=(0, label_offset), textcoords="offset points",
                     color="white", fontsize=12, fontweight="bold",
@@ -345,7 +352,7 @@ def draw_chart(tf, result):
                     bbox=dict(boxstyle="round,pad=0.28", fc="#06111a",
                               ec=color, lw=1.5))
         ax.annotate(f"{level:,.2f}", (len(data)+1.0, level),
-                    xytext=(5, price_offset), textcoords="offset points",
+                    xytext=(5, 0), textcoords="offset points",
                     color="#ffffff", fontsize=10, fontweight="bold",
                     ha="left", va="center", clip_on=False,
                     bbox=dict(boxstyle="square,pad=0.28", fc=color, ec=color, lw=0.8),
