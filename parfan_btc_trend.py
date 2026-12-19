@@ -415,15 +415,19 @@ def main():
         updated[tf] = {"trend": result["trend"], "event_key": key or old.get("event_key"),
                        "candle_time": result["candle_time"]}
 
-    should_send = initial or any(trend_changes.values()) or any(event_changes.values())
+    force_test = os.environ.get("FORCE_TELEGRAM_TEST", "").strip().lower() in ("1", "true", "yes", "on")
+    should_send = force_test or initial or any(trend_changes.values()) or any(event_changes.values())
     if should_send:
         # Primero genera las tres imágenes; solo después las manda, evitando envíos parciales por render.
         for tf in TIMEFRAMES:
             draw_chart(tf, results[tf])
         for tf in TIMEFRAMES:
             event = results[tf]["structure"].get("event") if event_changes[tf] else None
-            send_telegram_photo(CHART_FILES[tf], caption_for(tf, results[tf], event, trend_changes[tf]))
-            print(f"Imagen {tf} enviada a Telegram")
+            caption = caption_for(tf, results[tf], event, trend_changes[tf])
+            if force_test:
+                caption = "PRUEBA MANUAL — " + caption
+            send_telegram_photo(CHART_FILES[tf], caption)
+            print(f"Imagen {tf} enviada a Telegram" + (" (prueba manual)" if force_test else ""))
     else:
         print("Sin cambios de tendencia ni BOS/CHoCH nuevos. No se envian alertas.")
 
