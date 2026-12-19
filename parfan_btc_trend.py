@@ -405,20 +405,31 @@ def draw_chart(tf, result):
         bos_color = "#00e6c3" if protected["direction"] == "ALCISTA" else "#ff263f"
         bos_line_end = len(data) - 0.2
 
+        # La línea BOS nace en la vela extrema que originó el impulso
+        # (mecha/pivote) y se prolonga hasta el borde derecho del gráfico.
         ax.plot([bos_x0, bos_line_end], [bos_level, bos_level],
                 color=bos_color, linewidth=2.8, zorder=7)
-        ax.scatter([bos_x0], [bos_level], s=105, facecolors="#06111c",
-                   edgecolors=bos_color, linewidths=2.4, zorder=8)
+        ax.scatter([bos_x0], [bos_level], s=125, facecolors="#06111c",
+                   edgecolors=bos_color, linewidths=2.6, zorder=8)
 
         label_x = min(
-            bos_x0 + max(7, (bos_line_end - bos_x0) * 0.58),
-            len(data) - 3,
+            bos_x0 + max(7, (bos_line_end - bos_x0) * 0.48),
+            len(data) - 4,
         )
         ax.annotate("BOS", (label_x, bos_level), xytext=(0, 14),
                     textcoords="offset points", ha="center", color="white",
                     fontsize=14, fontweight="bold",
                     bbox=dict(boxstyle="round,pad=0.35", fc="#07131d",
                               ec=bos_color, lw=1.8), zorder=9)
+
+        # Valor exacto del BOS al final de la línea, junto a la escala.
+        ax.annotate(f"{bos_level:,.2f}", (bos_line_end, bos_level),
+                    xytext=(7, 0), textcoords="offset points",
+                    ha="left", va="center", color="white",
+                    fontsize=12, fontweight="bold",
+                    bbox=dict(boxstyle="round,pad=0.32", fc="#07131d",
+                              ec=bos_color, lw=2.0),
+                    zorder=10, clip_on=False)
 
     # Último CHoCH: nivel estructural roto, siempre magenta.
     if choch and offset <= choch["break_index"] < len(data_all):
@@ -446,7 +457,7 @@ def draw_chart(tf, result):
 
     ax.grid(alpha=0.13, color="#9cc5dc", linewidth=0.7)
     ax.tick_params(axis="x", bottom=False, labelbottom=False)
-    ax.tick_params(axis="y", colors="#e7f2fa", labelsize=10, left=False, right=True,
+    ax.tick_params(axis="y", colors="#e7f2fa", labelsize=12, left=False, right=True,
                    labelleft=False, labelright=True, pad=8)
     ax.yaxis.tick_right()
     ax.yaxis.set_major_formatter(FuncFormatter(lambda value, _pos: f"{value:,.0f}"))
