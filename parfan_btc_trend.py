@@ -534,8 +534,11 @@ def main():
         updated[tf] = {"trend": result["trend"], "event_key": key or old.get("event_key"),
                        "candle_time": result["candle_time"]}
 
-    should_send = initial or any(trend_changes.values()) or any(event_changes.values())
+    force_test = os.environ.get("PARFAN_TEST_IMAGES") == "1"
+    should_send = force_test or initial or any(trend_changes.values()) or any(event_changes.values())
     if should_send:
+        if force_test:
+            print("MODO DE PRUEBA: envío forzado de M5, M15 y H1")
         # Primero genera las tres imágenes; solo después las manda, evitando envíos parciales por render.
         for tf in TIMEFRAMES:
             draw_chart(tf, results[tf])
