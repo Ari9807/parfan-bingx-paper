@@ -246,121 +246,82 @@ def nearest_target(result):
 def draw_chart(tf, result):
     data_all = result["data"]
     structure = result["structure"]
-    # Mantiene visible el origen del ultimo BOS y el ultimo CHoCH aunque sean
-    # anteriores a las 100 velas habituales del grafico.
     chart_start = max(0, len(data_all) - CHART_CANDLES)
-    last_bos = structure.get("last_bos")
-    last_choch = structure.get("last_choch")
-    required_starts = []
-    if last_bos:
-        required_starts.append(max(0, last_bos["origin_index"] - 2))
-    if last_choch:
-        required_starts.append(max(0, last_choch["break_index"] - 18))
-    if required_starts:
-        chart_start = min(chart_start, min(required_starts))
+    events = [structure.get("last_bos"), structure.get("last_choch")]
+    origins = [e["origin_index"] for e in events if e]
+    if origins:
+        chart_start = min(chart_start, max(0, min(origins) - 2))
     data = data_all[chart_start:]
     offset = chart_start
-    fig, ax = plt.subplots(figsize=(9, 12), facecolor="#030a12")  # 3:4 vertical
-    ax.set_facecolor("#06111c")
-    # Reserva una franja amplia a la derecha para que los precios no queden
-    # pegados ni tapados por el borde vertical del grafico.
-    fig.subplots_adjust(left=0.055, right=0.78, top=0.77, bottom=0.105)
 
-    stamp = datetime.now(LOCAL_TZ).strftime("%d %b %Y  ·  %H:%M (UTC-3)")
-    fig.text(0.5, 0.965, "BTC/USDT", ha="center", va="center", color="#f3f7fb",
-             fontsize=29, fontweight="bold")
-    fig.text(0.5, 0.925, "ANÁLISIS DE ESTRUCTURA", ha="center", va="center",
-             color="#d8f3ff", fontsize=14, fontweight="bold")
-    fig.text(0.97, 0.985, stamp, ha="right", va="top", color="#c8d8e4", fontsize=8)
-    title = {"5m": "5 MINUTOS (M5)", "15m": "15 MINUTOS (M15)", "1h": "1 HORA (H1)"}[tf]
-    fig.text(0.5, 0.855, title, ha="center", va="center", color="white", fontsize=19,
-             fontweight="bold", bbox=dict(boxstyle="round,pad=0.55", fc="#071a2a", ec="#00bfff", lw=2))
+    # Estetica tipo TradingView: grafico limpio, sin indicadores ni paneles.
+    fig, ax = plt.subplots(figsize=(9, 12), facecolor="#000000")
+    ax.set_facecolor("#000000")
+    fig.subplots_adjust(left=0.035, right=0.84, top=0.975, bottom=0.075)
 
-    trend = result["trend"]
-    trend_color = {"ALCISTA": "#00e64d", "BAJISTA": "#ff263f", "LATERAL": "#ffd34d"}[trend]
-    fig.text(0.105, 0.795, trend, ha="left", va="center", color=trend_color,
-             fontsize=17, fontweight="bold",
-             bbox=dict(boxstyle="round,pad=0.4", fc="#07131d", ec=trend_color, lw=1.7))
+    xs = list(range(len(data)))
+    for i, candle in enumerate(data):
+        bullish = candle["close"] >= candle["open"]
+        color = "#26c6da" if bullish else "#e87983"
+        ax.vlines(i, candle["low"], candle["high"], color=color, linewidth=1.25, zorder=3)
+        body_low = min(candle["open"], candle["close"])
+        body_height = max(abs(candle["close"] - candle["open"]), candle["close"] * 0.00001)
+        ax.add_patch(Rectangle((i - 0.34, body_low), 0.68, body_height,
+                               facecolor=color, edgecolor=color, linewidth=0.55, zorder=4))
 
-    for i, c in enumerate(data):
-        up = c["close"] >= c["open"]
-        color = "#00df82" if up else "#ff334f"
-        ax.vlines(i, c["low"], c["high"], color=color, linewidth=1.15, zorder=2)
-        bottom = min(c["open"], c["close"])
-        height = max(abs(c["close"] - c["open"]), max(c["close"] * 0.000015, 0.01))
-        ax.add_patch(Rectangle((i-0.31, bottom), 0.62, height, facecolor=color,
-                               edgecolor=color, linewidth=0.4, zorder=3))
+    # Precio actual discreto, como referencia visual del eje derecho.
+    last_price = data[-1]["close"]
+    ax.axhline(last_price, color="#a64b59", linewidth=0.8,
+               linestyle=(0, (1, 3)), alpha=0.85, zorder=1)
 
-    for period, color, width in ((EMA_FAST, "#ffca28", 2.0), (EMA_SLOW, "#21baff", 2.0)):
-        values = result["ema20"] if period == EMA_FAST else result["ema50"]
-        start = len(data_all) - len(values)
-        xs = [start+j-offset for j in range(len(values)) if start+j >= offset]
-        ys = [values[j] for j in range(len(values)) if start+j >= offset]
-        ax.plot(xs, ys, color=color, linewidth=width, zorder=4)
+    # BOS y CHoCH: cada nivel nace en la vela de origen del impulso y se
+    # prolonga hasta el eje de precios; el valor queda rotulado al extremo.
+    for key, label in (("last_choch", "CHoCH"), ("last_bos", "BOS")):
+        event = structure.get(key)
+        if not event:
+            continue
+        origin = event.get("origin_index")
+        if origin is None or not (offset <= origin < len(data_all)):
+            continue
+        x0 = origin - offset
+        level = float(event["origin_price"])
+        color = "#26c6da" if event["direction"] == "ALCISTA" else "#e34b5b"
+        ax.plot([x0, len(data) + 1.1], [level, level], color=color,
+                linewidth=2.0, solid_capstyle="butt", zorder=6)
+        ax.annotate(label, xy=(min(x0 + 3, len(data) - 1), level),
+                    xytext=(0, 10), textcoords="offset points",
+                    color="white", fontsize=12, fontweight="bold",
+                    ha="left", va="bottom", zorder=8)
+        ax.annotate(f"{level:,.2f}", xy=(len(data) + 1.05, level),
+                    xytext=(5, 0), textcoords="offset points",
+                    color="white", fontsize=11, fontweight="bold",
+                    ha="left", va="center", clip_on=False,
+                    bbox=dict(boxstyle="square,pad=0.28", fc=color, ec=color, lw=0.8),
+                    zorder=10)
 
-    visible_highs = [(i-offset, p) for i, p in structure["highs"] if offset <= i < len(data_all)]
-    visible_lows = [(i-offset, p) for i, p in structure["lows"] if offset <= i < len(data_all)]
-    for x, p in visible_highs[-5:]: ax.scatter(x, p, s=28, color="#ff9866", zorder=5)
-    for x, p in visible_lows[-5:]: ax.scatter(x, p, s=28, color="#48dff2", zorder=5)
-
-    # BOS: solo se dibuja el BOS vigente. Tras un CHoCH, el BOS de la tendencia anterior se invalida.
-    # La línea nace en el pivot opuesto que marca el inicio del impulso y conserva su color direccional.
-    bos = structure.get("last_bos")
-    if bos and offset <= bos["origin_index"] < len(data_all):
-        x0 = bos["origin_index"] - offset
-        y = bos["origin_price"]
-        bos_color = "#00e6c3" if bos["direction"] == "ALCISTA" else "#ff263f"
-        ax.plot([x0, len(data)-0.2], [y, y], color=bos_color, linewidth=2.5, zorder=6)
-        ax.scatter([x0], [y], s=95, facecolors="#06111c", edgecolors=bos_color, linewidths=2.2, zorder=7)
-        ax.annotate("BOS", (min(x0+max(7, (len(data)-x0)*0.35), len(data)-3), y),
-                    xytext=(0, 14), textcoords="offset points", ha="center", color="white",
-                    fontsize=14, fontweight="bold",
-                    bbox=dict(boxstyle="round,pad=0.35", fc="#07131d", ec=bos_color, lw=1.8), zorder=8)
-
-    # Ultimo CHoCH: nivel estructural roto, en magenta y discontinuo.
-    choch = structure.get("last_choch")
-    if choch and offset <= choch["break_index"] < len(data_all):
-        x_break = choch["break_index"] - offset
-        y = choch["broken_level"]
-        pivot_x = max(0, x_break - 12)
-        ax.plot([pivot_x, x_break], [y, y], color="#ff35dc", linewidth=2.2,
-                linestyle=(0, (5, 4)), zorder=6)
-        ax.scatter([x_break], [y], s=90, facecolors="#06111c", edgecolors="#ff35dc",
-                   linewidths=2.1, zorder=7)
-        ax.annotate("CHoCH", (max(pivot_x, x_break-5), y), xytext=(0, 17),
-                    textcoords="offset points", ha="center", color="white", fontsize=13,
-                    fontweight="bold", bbox=dict(boxstyle="round,pad=0.35", fc="#07131d",
-                    ec="#ff35dc", lw=1.8), zorder=8)
-
-    target, target_label = nearest_target(result)
-    if target is not None:
-        ax.axhline(target, color="white", linewidth=1.7, linestyle=(0, (5, 4)), alpha=0.95, zorder=5)
-        ax.text(0.46, target, target_label, transform=ax.get_yaxis_transform(),
-                color="white", fontsize=10, fontweight="bold", ha="center", va="bottom",
-                bbox=dict(boxstyle="round,pad=0.3", fc="#07131d", ec="#dce9f4", lw=1.0))
-
-    ax.grid(alpha=0.13, color="#9cc5dc", linewidth=0.7)
-    ax.tick_params(axis="x", bottom=False, labelbottom=False)
-    ax.tick_params(axis="y", colors="#f2f7fc", labelsize=15, left=False, right=True,
-                   labelleft=False, labelright=True, pad=13)
+    # Escala de precios a la derecha y eje temporal abajo, sin adornos extra.
+    ax.set_xlim(-1, len(data) + 2.5)
+    lows = [v["low"] for v in data]
+    highs = [v["high"] for v in data]
+    ymin, ymax = min(lows), max(highs)
+    padding = max((ymax - ymin) * 0.08, last_price * 0.0005)
+    ax.set_ylim(ymin - padding, ymax + padding)
     ax.yaxis.tick_right()
-    ax.yaxis.set_major_formatter(FuncFormatter(lambda value, _pos: f"{value:,.0f}"))
-    for side, spine in ax.spines.items():
-        if side == "right":
-            spine.set_visible(False)
-        else:
-            spine.set_color("#00bfff"); spine.set_linewidth(1.8)
-    ax.margins(x=0.025, y=0.13)
-    ax.set_xlim(-1, len(data)+2)
+    ax.tick_params(axis="y", colors="#dddddd", labelsize=11, length=0, pad=9)
+    ax.yaxis.set_major_formatter(FuncFormatter(lambda value, _pos: f"{value:,.2f}"))
+    tick_count = min(6, len(data))
+    tick_positions = sorted(set(round(i * (len(data)-1) / max(1, tick_count-1)) for i in range(tick_count)))
+    ax.set_xticks(tick_positions)
+    ax.set_xticklabels([datetime.fromtimestamp(data[i]["time"]/1000, LOCAL_TZ).strftime("%H:%M")
+                        for i in tick_positions], color="#bdbdbd", fontsize=9)
+    ax.tick_params(axis="x", colors="#bdbdbd", length=0, pad=8)
+    ax.grid(True, color="#444444", linewidth=0.65, alpha=0.65)
+    for side in ("top", "left", "bottom"):
+        ax.spines[side].set_visible(False)
+    ax.spines["right"].set_color("#666666")
+    ax.spines["right"].set_linewidth(0.7)
 
-    # Marco luminoso y pie discreto, sin paneles de RSI/ADX, resumen ni leyenda.
-    frame = FancyBboxPatch((0.018, 0.055), 0.86, 0.765, transform=fig.transFigure,
-                           boxstyle="round,pad=0.012,rounding_size=0.025", fill=False,
-                           edgecolor="#00bfff", linewidth=2.0, zorder=10)
-    fig.add_artist(frame)
-    fig.text(0.5, 0.025, "PARFAN TRADING ENGINE  ·  SOLO VELAS CERRADAS",
-             ha="center", va="center", color="#75cbe9", fontsize=8)
-    fig.savefig(CHART_FILES[tf], dpi=160, facecolor=fig.get_facecolor(), format="png")
+    fig.savefig(CHART_FILES[tf], dpi=180, facecolor="#000000", format="png")
     plt.close(fig)
 
 
