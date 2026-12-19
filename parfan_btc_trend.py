@@ -351,12 +351,14 @@ def draw_chart(tf, result):
                     ha="left", va="center", zorder=10,
                     bbox=dict(boxstyle="round,pad=0.28", fc="#06111a",
                               ec=color, lw=1.5))
-        ax.annotate(f"{level:,.2f}", (len(data)+1.0, level),
-                    xytext=(5, 0), textcoords="offset points",
-                    color="#ffffff", fontsize=10, fontweight="bold",
-                    ha="left", va="center", clip_on=False,
-                    bbox=dict(boxstyle="square,pad=0.28", fc=color, ec=color, lw=0.8),
-                    zorder=12)
+        # Mostrar precio solo para BOS; el precio CHoCH no se etiqueta.
+        if key == "bos":
+            ax.annotate(f"{level:,.2f}", (len(data)+1.0, level),
+                        xytext=(5, 0), textcoords="offset points",
+                        color="#ffffff", fontsize=10, fontweight="bold",
+                        ha="left", va="center", clip_on=False,
+                        bbox=dict(boxstyle="square,pad=0.28", fc=color, ec=color, lw=0.8),
+                        zorder=12)
 
     # Próxima resistencia/soporte: solo pivotes reales confirmados, sin inventar zonas.
     if target is not None:
