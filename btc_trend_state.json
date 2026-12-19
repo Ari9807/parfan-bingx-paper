@@ -1,16 +1,16 @@
 {
   "15m": {
-    "candle_time": 1797719400000,
+    "candle_time": 1797720300000,
     "event_key": "CHoCH:ALCISTA:1797714000000",
     "trend": "LATERAL"
   },
   "1h": {
-    "candle_time": 1797714000000,
+    "candle_time": 1797717600000,
     "event_key": null,
     "trend": "ALCISTA"
   },
   "5m": {
-    "candle_time": 1797720300000,
+    "candle_time": 1797720900000,
     "event_key": null,
     "trend": "LATERAL"
   }
