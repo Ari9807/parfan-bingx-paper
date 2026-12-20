@@ -140,7 +140,7 @@ def find_pivots(data):
     return highs, lows
 
 
-def structure_analysis(data):
+def structure_analysis(data, reset_bos_on_choch=False):
     """Detecta rupturas con pivotes confirmados y conserva BOS/CHoCH recientes.
 
     El nivel de la linea BOS NO es el nivel roto: es el precio del pivot opuesto
@@ -183,8 +183,10 @@ def structure_analysis(data):
                      "pivot_index": pivot_i, "break_index": i, "time": candle["time"]}
             if event_type == "CHoCH":
                 last_choch = event
-                # Conserva el ultimo BOS: su linea marca el origen del impulso
-                # cuyo quiebre posterior permite identificar un cambio estructural.
+                # En H1 se invalida el BOS del régimen anterior: solo se mostrará
+                # un BOS posterior al CHoCH que confirme la nueva dirección.
+                if reset_bos_on_choch:
+                    last_bos = None
             else:
                 last_bos = event
             bias = "BULLISH"
@@ -200,8 +202,10 @@ def structure_analysis(data):
                      "pivot_index": pivot_i, "break_index": i, "time": candle["time"]}
             if event_type == "CHoCH":
                 last_choch = event
-                # Conserva el ultimo BOS: su linea marca el origen del impulso
-                # cuyo quiebre posterior permite identificar un cambio estructural.
+                # En H1 se invalida el BOS del régimen anterior: solo se mostrará
+                # un BOS posterior al CHoCH que confirme la nueva dirección.
+                if reset_bos_on_choch:
+                    last_bos = None
             else:
                 last_bos = event
             bias = "BEARISH"
@@ -224,7 +228,9 @@ def analyze(tf, interval_ms):
     adx_value = adx(data)
     # La dirección visible se determina por la última estructura confirmada,
     # no por EMA/ADX: la salida visible siempre es alcista o bajista.
-    structure = structure_analysis(data)
+    # H1 empareja el CHoCH de cambio de régimen con un BOS posterior.
+    # M1, M5 y M15 conservan exactamente el comportamiento anterior.
+    structure = structure_analysis(data, reset_bos_on_choch=(tf == "1h"))
     trend = {"BULLISH": "ALCISTA", "BEARISH": "BAJISTA"}.get(
         structure.get("bias")
     )
