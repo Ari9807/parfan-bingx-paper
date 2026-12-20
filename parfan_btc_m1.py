@@ -302,13 +302,23 @@ def process(interval, config, forced):
         with open(state_file, encoding="utf-8") as f: old = json.load(f)
     except (OSError, json.JSONDecodeError):
         old = {}
-    ev = state["event"]
-    event_key = f"{ev['type']}:{ev['direction']}:{ev['break_time']}" if ev else None
+    ev = state.get("event")
+    if interval == "1h":
+        bos = state.get("last_bos")
+        choch = state.get("last_choch")
+        event_key = f"H1:{state['bias']}:{bos.get('break_time') if bos else '-'}:{choch.get('break_time') if choch else '-'}"
+    else:
+        event_key = f"{ev['type']}:{ev['direction']}:{ev['break_time']}" if ev else None
     changed = (event_key is not None and event_key != old.get("event_key")) or state["bias"] != old.get("bias")
     if changed or forced:
         filename = draw(data, state, label, interval)
         if forced:
             caption = f"PARFAN BTC {label} · PRUEBA DE IMAGEN\n{state['bias']} · Precio: {data[-1]['close']:,.2f}"
+        elif interval == "1h":
+            target = state.get("target")
+            target_line = f"Próximo nivel: {target[1]:,.2f}" if target else "Próximo nivel: no identificado"
+            caption = (f"PARFAN BTC H1 · ESTRUCTURA {state['bias']} · 1000 velas cerradas\n"
+                       f"Precio: {data[-1]['close']:,.2f}\n{target_line}")
         elif interval == '15m':
             caption = (f"PARFAN BTC {label} · ESTRUCTURA {state['bias']}\n"
                        f"Precio: {data[-1]['close']:,.2f}\n"
@@ -331,7 +341,7 @@ def main():
             process(interval, config, forced)
         except Exception as exc:
             print(f"ERROR {config['label']}: {exc}")
-            raise
+        time.sleep(4)
 
 if __name__ == "__main__":
     main()
