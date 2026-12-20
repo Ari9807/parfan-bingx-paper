@@ -224,13 +224,15 @@ def structure_analysis(data, reset_bos_on_choch=False, origin_before_broken_pivo
                                          key=lambda x: x[0], default=None)
                     if impulse_origin:
                         event["origin_index"], event["origin_price"] = impulse_origin
-                # El BOS visual de H1 señala el origen del impulso bajista
-                # que precedió a la ruptura alcista, no el mínimo intermedio.
+                # H1 bajista: el CHoCH rompe el ultimo minimo relevante.
+                # El BOS asociado debe marcar el origen del impulso alcista
+                # que llevó al precio hasta ese minimo: ultimo minimo pivotado
+                # anterior al maximo pivotado que precede al nivel roto.
                 if reset_bos_on_choch:
-                    prior_low = max((p for p in lows if p[0] < pivot_i),
-                                    key=lambda x: x[0], default=None)
+                    prior_high = max((p for p in highs if p[0] < pivot_i),
+                                     key=lambda x: x[0], default=None)
                     impulse_origin = max(
-                        (p for p in highs if prior_low and p[0] < prior_low[0]),
+                        (p for p in lows if prior_high and p[0] < prior_high[0]),
                         key=lambda x: x[0], default=None
                     )
                     if impulse_origin:
@@ -270,7 +272,7 @@ def analyze(tf, interval_ms):
     trend = {"BULLISH": "ALCISTA", "BEARISH": "BAJISTA"}.get(
         structure.get("bias")
     )
-    return {"data": data, "trend": trend, "ema20": e20, "ema50": e50,
+    return {"tf": tf, "data": data, "trend": trend, "ema20": e20, "ema50": e50,
             "structure": structure, "candle_time": data[-1]["time"]}
 
 
@@ -305,7 +307,17 @@ def nearest_target(result):
         candidates = [p for _, p in highs if p > price]
         return (min(candidates), "PRÓXIMA RESISTENCIA") if candidates else (None, None)
     if result["trend"] == "BAJISTA":
-        candidates = [p for _, p in lows if p < price]
+        choch = result["structure"].get("last_choch")
+        broken_pivot = choch.get("pivot_index") if choch and choch.get("direction") == "BAJISTA" else None
+        if result.get("tf") == "1h":
+            # No reutilizar como soporte el minimo que ya fue roto por el CHoCH.
+            candidates = [
+                p for i, p in lows
+                if p < price and i != broken_pivot
+                and (not choch or abs(p - choch["broken_level"]) > max(price * 0.0005, 10.0))
+            ]
+        else:
+            candidates = [p for _, p in lows if p < price]
         return (max(candidates), "PRÓXIMO SOPORTE") if candidates else (None, None)
     return None, None
 
