@@ -188,7 +188,9 @@ def draw(data, state, label, interval):
                      facecolor="#050505", edgecolor=c, linewidth=1.0, zorder=4))
 
     ev = state['event']
-    if interval == '15m':
+    if interval == '1h':
+        pass  # H1 structure annotations are added in the dedicated renderer.
+    elif interval == '15m':
         # M15: mostrar solamente el CHoCH y el BOS más recientes.
         events = state.get('events', [])
         latest_by_type = {}
@@ -291,8 +293,10 @@ def send_photo(filename, caption):
 
 def process(interval, config, forced):
     label = config["label"]
-    data = fetch(interval, config["ms"])
-    state = analyze_m15(data) if interval == '15m' else analyze(data)
+    data = fetch(interval, config["ms"], config.get("limit", 250))
+    if interval == "1h": state = analyze_h1(data)
+    elif interval == '15m': state = analyze_m15(data)
+    else: state = analyze(data)
     state_file = f"parfan_{label.lower()}_state.json"
     try:
         with open(state_file, encoding="utf-8") as f: old = json.load(f)
