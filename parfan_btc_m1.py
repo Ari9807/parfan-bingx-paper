@@ -119,68 +119,88 @@ def analyze_m15(data):
     return {'bias': bias, 'event': events[-1] if events else None, 'events': events}
 
 def analyze_h1(data):
-    """Estructura H1 por swings confirmados y cierres; BOS continúa tendencia, CHoCH la revierte."""
-    highs, lows = pivots(data)
-    high_by_i = {i: price for i, price in highs}
-    low_by_i = {i: price for i, price in lows}
+    """H1: estructura por swings confirmados. Tendencia por HH/HL o LH/LL."""
+    h1_left = h1_right = 3
+    highs, lows = [], []
+    for i in range(h1_left, len(data)-h1_right):
+        hi, lo = data[i]["high"], data[i]["low"]
+        if all(hi > data[j]["high"] for j in range(i-h1_left, i+h1_right+1) if j != i):
+            highs.append((i, hi))
+        if all(lo < data[j]["low"] for j in range(i-h1_left, i+h1_right+1) if j != i):
+            lows.append((i, lo))
 
-    # Procesar cada vela en orden y habilitar pivotes solo tras RIGHT velas de confirmación.
-    active_high = None
-    active_low = None
-    used_highs, used_lows = set(), set()
+    # Solo swings confirmados antes del cierre de la última vela.
+    highs = [p for p in highs if p[0] + h1_right < len(data)]
+    lows = [p for p in lows if p[0] + h1_right < len(data)]
+    if len(highs) < 2 or len(lows) < 2:
+        raise RuntimeError("H1: swings confirmados insuficientes para clasificar estructura")
+
+    hh = highs[-1][1] > highs[-2][1]
+    hl = lows[-1][1] > lows[-2][1]
+    lh = highs[-1][1] < highs[-2][1]
+    ll = lows[-1][1] < lows[-2][1]
+    if hh and hl:
+        bias = "ALCISTA"
+    elif lh and ll:
+        bias = "BAJISTA"
+    else:
+        # Estructura mixta: resolver con el último quiebre confirmado de swing.
+        last_high = highs[-1]
+        last_low = lows[-1]
+        close = data[-1]["close"]
+        if close > last_high[1]:
+            bias = "ALCISTA"
+        elif close < last_low[1]:
+            bias = "BAJISTA"
+        else:
+            bias = "ALCISTA" if last_low[1] > lows[-2][1] else "BAJISTA"
+
+    # Reconstruir rupturas por cierre dentro de las 200 velas. Los eventos
+    # conservan el nivel exacto del swing roto, no el extremo de una vela vecina.
     events = []
-    bias = None
-
+    active_high = active_low = None
+    used_high, used_low = set(), set()
+    trend = None
     for i, candle in enumerate(data):
-        confirmed = i - RIGHT
-        if confirmed in high_by_i:
-            active_high = (confirmed, high_by_i[confirmed])
-        if confirmed in low_by_i:
-            active_low = (confirmed, low_by_i[confirmed])
-
-        broke_up = (active_high is not None and active_high[0] not in used_highs
-                    and candle["close"] > active_high[1] and i > active_high[0] + RIGHT)
-        broke_down = (active_low is not None and active_low[0] not in used_lows
-                      and candle["close"] < active_low[1] and i > active_low[0] + RIGHT)
-
-        if broke_up and (not broke_down or candle["close"] >= candle["open"]):
+        confirmed = i - h1_right
+        for p in highs:
+            if p[0] == confirmed: active_high = p
+        for p in lows:
+            if p[0] == confirmed: active_low = p
+        up = active_high and active_high[0] not in used_high and candle["close"] > active_high[1]
+        down = active_low and active_low[0] not in used_low and candle["close"] < active_low[1]
+        if up and (not down or candle["close"] >= candle["open"]):
             direction = "ALCISTA"
-            kind = "CHoCH" if bias == "BAJISTA" else "BOS"
+            kind = "CHoCH" if trend == "BAJISTA" else "BOS"
             events.append({"type":kind,"direction":direction,"level":active_high[1],
                            "pivot_index":active_high[0],"break_index":i,"break_time":candle["time"]})
-            used_highs.add(active_high[0])
-            bias = direction
-        elif broke_down:
+            used_high.add(active_high[0]); trend = direction
+        elif down:
             direction = "BAJISTA"
-            kind = "CHoCH" if bias == "ALCISTA" else "BOS"
+            kind = "CHoCH" if trend == "ALCISTA" else "BOS"
             events.append({"type":kind,"direction":direction,"level":active_low[1],
                            "pivot_index":active_low[0],"break_index":i,"break_time":candle["time"]})
-            used_lows.add(active_low[0])
-            bias = direction
+            used_low.add(active_low[0]); trend = direction
 
-    # Si aún no hubo rupturas, inferir sesgo por los dos últimos máximos y mínimos confirmados.
-    if bias is None:
-        confirmed_highs = [p for p in highs if p[0] + RIGHT < len(data)]
-        confirmed_lows = [p for p in lows if p[0] + RIGHT < len(data)]
-        if len(confirmed_highs) >= 2 and len(confirmed_lows) >= 2:
-            hh = confirmed_highs[-1][1] > confirmed_highs[-2][1]
-            hl = confirmed_lows[-1][1] > confirmed_lows[-2][1]
-            lh = confirmed_highs[-1][1] < confirmed_highs[-2][1]
-            ll = confirmed_lows[-1][1] < confirmed_lows[-2][1]
-            bias = "ALCISTA" if hh and hl else "BAJISTA" if lh and ll else "LATERAL"
-        else:
-            bias = "ALCISTA" if data[-1]["close"] >= data[0]["close"] else "BAJISTA"
-
-    # Último evento de cada clase, conservando su ubicación estructural real.
-    last_bos = next((e for e in reversed(events) if e["type"] == "BOS"), None)
-    last_choch = next((e for e in reversed(events) if e["type"] == "CHoCH"), None)
+    # Seleccionar marcas coherentes con el sesgo estructural actual:
+    # BOS es el último quiebre a favor; CHoCH el último quiebre contrario
+    # que inició/cambió la estructura vigente.
+    same = [e for e in events if e["direction"] == bias]
+    opposite = [e for e in events if e["direction"] != bias]
+    last_bos = next((e for e in reversed(same) if e["type"] == "BOS"), None)
+    last_choch = next((e for e in reversed(opposite) if e["type"] == "CHoCH"), None)
+    if last_choch is None:
+        # Si no hubo reversión dentro de la ventana, mostrar el último cambio
+        # estructural a favor como CHoCH solo si fue el primer quiebre de tendencia.
+        last_choch = next((e for e in reversed(same) if e["type"] == "CHoCH"), None)
 
     price = data[-1]["close"]
-    # Nivel opuesto más cercano: resistencia sobre precio en alcista, soporte debajo en bajista.
-    pool = highs if bias == "ALCISTA" else lows
-    candidates = [p for p in pool if (p[1] > price if bias == "ALCISTA" else p[1] < price)]
-    target = (min(candidates, key=lambda p:p[1]) if bias == "ALCISTA" else
-              max(candidates, key=lambda p:p[1])) if candidates else None
+    if bias == "ALCISTA":
+        candidates = [p for p in highs if p[1] > price]
+        target = min(candidates, key=lambda p:p[1]) if candidates else None
+    else:
+        candidates = [p for p in lows if p[1] < price]
+        target = max(candidates, key=lambda p:p[1]) if candidates else None
 
     return {"bias":bias,"event":events[-1] if events else None,"events":events,
             "last_bos":last_bos,"last_choch":last_choch,"target":target}
