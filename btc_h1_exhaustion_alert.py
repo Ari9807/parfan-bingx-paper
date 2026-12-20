@@ -8,9 +8,10 @@ API="https://open-api.bingx.com/openApi/swap/v3/quote/klines"
 TZ=timezone(timedelta(hours=-3))
 STATE="btc_h1_exhaustion_state.json"
 OUT="btc_h1_exhaustion.png"
+SYMBOLS=["BTC-USDT","ETH-USDT","LTC-USDT","TAO-USDT","XRP-USDT","ADA-USDT"]
 
-def fetch():
-    q=urllib.parse.urlencode({"symbol":"BTC-USDT","interval":"1h","limit":250})
+def fetch(symbol):
+    q=urllib.parse.urlencode({"symbol":symbol,"interval":"1h","limit":250})
     req=urllib.request.Request(API+"?"+q,headers={"User-Agent":"BTC-H1-Exhaustion/1.0"})
     with urllib.request.urlopen(req,timeout=25) as r: p=json.loads(r.read().decode())
     if p.get("code")!=0: raise RuntimeError(p)
@@ -53,7 +54,7 @@ def analyze(d):
     long=up and r[i]<30 and e8[i]>e13[i] and e20[i]>e50[i]
     return {"side":"SHORT" if short else "LONG" if long else None,"cross":"BAJISTA" if down else "ALCISTA" if up else "SIN CRUCE","rsi":r[i],"m":m,"s":s,"h":h,"emas":[e8,e13,e20,e50],"r":r}
 
-def chart(d,a):
+def chart(d,a,symbol):
     v=d[-100:]; off=len(d)-len(v); x=list(range(len(v)))
     fig,axs=plt.subplots(4,1,figsize=(10,14),sharex=True,gridspec_kw={"height_ratios":[4,1.2,1.5,1]},facecolor="#05080d")
     p,ra,ma,va=axs
@@ -77,7 +78,7 @@ def chart(d,a):
     va.bar(x,[z["volume"] for z in v],color=["#00c995" if z["close"]>=z["open"] else "#ff5268" for z in v],width=.65)
     va.set_ylabel("Volumen",color="white")
     side=a["side"] or "SIN SEÑAL"; cc="#ff5268" if side=="SHORT" else "#00d6a0" if side=="LONG" else "#9aaabb"
-    fig.suptitle("BTC/USDT  |  ALERTA H1: "+side,color=cc,fontsize=19,weight="bold")
+    fig.suptitle(symbol.replace("-","/")+"  |  ALERTA H1: "+side,color=cc,fontsize=19,weight="bold")
     fig.text(.08,.955,"RSI(14): %.1f  ·  Cruce MACD: %s  ·  %s"%(a["rsi"],a["cross"],datetime.now(TZ).strftime("%d/%m/%Y %H:%M UTC-3")),color="white",fontsize=9)
     p.set_ylabel("Precio",color="white"); ra.set_ylabel("RSI",color="white"); ma.set_ylabel("MACD",color="white")
     fig.tight_layout(rect=[.04,.03,.98,.93]); fig.savefig(OUT,dpi=160,facecolor=fig.get_facecolor()); plt.close(fig)
@@ -97,20 +98,31 @@ def send(caption):
     if not result.get("ok"): raise RuntimeError(result)
 
 def main():
-    d=fetch(); a=analyze(d); candle=d[-1]["time"]
     try:
-        with open(STATE,"r") as f: last=json.load(f).get("last_closed_candle")
-    except (OSError,ValueError): last=None
-    with open(STATE,"w") as f: json.dump({"last_closed_candle":candle},f)
-    print("H1 closed candle",candle,"MACD",a["cross"],"RSI",a["rsi"],"signal",a["side"])
-    if os.environ.get("TEST_MODE") == "true":
-        a["side"] = "TEST"
-        chart(d,a)
-        send("PRUEBA VISUAL · BTC/USDT · H1\\nImagen de prueba del sistema. Los indicadores reflejan datos recientes, pero la etiqueta TEST no es una señal operativa.\\nMACD: "+a["cross"]+" · RSI(14): %.1f\\nNo entrar: esperar siempre confirmación BOS/CHoCH en M5 o M1." % a["rsi"])
-        return
-    if last==candle or not a["side"]: return
-    chart(d,a)
-    phase="agotamiento comprador" if a["side"]=="SHORT" else "agotamiento vendedor"
-    send("BTC/USDT · ALERTA "+a["side"]+" · H1\nPosible "+phase+".\nCruce MACD "+a["cross"].lower()+" confirmado al cierre H1.\nRSI(14): %.1f.\nEMAs 8/13 y 20/50 alineadas.\n\nNo entrar todavía: esperar confirmación BOS/CHoCH en M5 o M1 para definir entrada, SL y TP.\nAlerta informativa; no ejecuta operaciones."%a["rsi"])
+        with open(STATE,"r") as f: state=json.load(f)
+    except (OSError,ValueError): state={}
+    if "last_closed_candle" in state and "symbols" not in state:
+        state={"symbols":{"BTC-USDT":state["last_closed_candle"]}}
+    processed=state.setdefault("symbols",{})
+    for symbol in SYMBOLS:
+        try:
+            d=fetch(symbol); a=analyze(d); candle=d[-1]["time"]
+            last=processed.get(symbol)
+            print(symbol,"H1 closed candle",candle,"MACD",a["cross"],"RSI",a["rsi"],"signal",a["side"])
+            if os.environ.get("TEST_MODE") == "true":
+                a["side"]="TEST"
+                chart(d,a,symbol)
+                send("PRUEBA VISUAL · "+symbol.replace("-","/")+" · H1\\nImagen de prueba del sistema. Los indicadores reflejan datos recientes, pero la etiqueta TEST no es una señal operativa.\\nMACD: "+a["cross"]+" · RSI(14): %.1f\\nNo entrar: esperar siempre confirmación BOS/CHoCH en M5 o M1." % a["rsi"])
+                continue
+            if last==candle or not a["side"]:
+                processed[symbol]=candle
+                continue
+            chart(d,a,symbol)
+            phase="agotamiento comprador" if a["side"]=="SHORT" else "agotamiento vendedor"
+            send(symbol.replace("-","/")+" · ALERTA "+a["side"]+" · H1\\nPosible "+phase+".\\nCruce MACD "+a["cross"].lower()+" confirmado al cierre H1.\\nRSI(14): %.1f.\\nEMAs 8/13 y 20/50 alineadas.\\n\\nNo entrar todavía: esperar confirmación BOS/CHoCH en M5 o M1 para definir entrada, SL y TP.\\nAlerta informativa; no ejecuta operaciones."%a["rsi"])
+            processed[symbol]=candle
+        except Exception as e:
+            print("ERROR",symbol,repr(e))
+    with open(STATE,"w") as f: json.dump({"symbols":processed},f)
 
 if __name__=="__main__": main()
