@@ -119,90 +119,105 @@ def analyze_m15(data):
     return {'bias': bias, 'event': events[-1] if events else None, 'events': events}
 
 def analyze_h1(data):
-    """H1: estructura por swings confirmados. Tendencia por HH/HL o LH/LL."""
-    h1_left = h1_right = 3
+    """H1 Parfan: replica la lectura visual de referencia.
+    CHoCH = nivel del swing roto hasta la vela de confirmación.
+    BOS = mínimo/máximo protegido que origina el impulso, extendido a la derecha.
+    """
+    left = right = 3
     highs, lows = [], []
-    for i in range(h1_left, len(data)-h1_right):
-        hi, lo = data[i]["high"], data[i]["low"]
-        if all(hi > data[j]["high"] for j in range(i-h1_left, i+h1_right+1) if j != i):
-            highs.append((i, hi))
-        if all(lo < data[j]["low"] for j in range(i-h1_left, i+h1_right+1) if j != i):
-            lows.append((i, lo))
+    for i in range(left, len(data)-right):
+        h, l = data[i]["high"], data[i]["low"]
+        if all(h > data[j]["high"] for j in range(i-left, i+right+1) if j != i):
+            highs.append((i, h))
+        if all(l < data[j]["low"] for j in range(i-left, i+right+1) if j != i):
+            lows.append((i, l))
 
-    # Solo swings confirmados antes del cierre de la última vela.
-    highs = [p for p in highs if p[0] + h1_right < len(data)]
-    lows = [p for p in lows if p[0] + h1_right < len(data)]
-    if len(highs) < 2 or len(lows) < 2:
-        raise RuntimeError("H1: swings confirmados insuficientes para clasificar estructura")
-
-    hh = highs[-1][1] > highs[-2][1]
-    hl = lows[-1][1] > lows[-2][1]
-    lh = highs[-1][1] < highs[-2][1]
-    ll = lows[-1][1] < lows[-2][1]
-    if hh and hl:
-        bias = "ALCISTA"
-    elif lh and ll:
-        bias = "BAJISTA"
-    else:
-        # Estructura mixta: resolver con el último quiebre confirmado de swing.
-        last_high = highs[-1]
-        last_low = lows[-1]
-        close = data[-1]["close"]
-        if close > last_high[1]:
-            bias = "ALCISTA"
-        elif close < last_low[1]:
-            bias = "BAJISTA"
-        else:
-            bias = "ALCISTA" if last_low[1] > lows[-2][1] else "BAJISTA"
-
-    # Reconstruir rupturas por cierre dentro de las 200 velas. Los eventos
-    # conservan el nivel exacto del swing roto, no el extremo de una vela vecina.
     events = []
-    active_high = active_low = None
+    last_high = last_low = None
     used_high, used_low = set(), set()
-    trend = None
+    structure = None
     for i, candle in enumerate(data):
-        confirmed = i - h1_right
+        confirmed = i - right
         for p in highs:
-            if p[0] == confirmed: active_high = p
+            if p[0] == confirmed: last_high = p
         for p in lows:
-            if p[0] == confirmed: active_low = p
-        up = active_high and active_high[0] not in used_high and candle["close"] > active_high[1]
-        down = active_low and active_low[0] not in used_low and candle["close"] < active_low[1]
-        if up and (not down or candle["close"] >= candle["open"]):
-            direction = "ALCISTA"
-            kind = "CHoCH" if trend == "BAJISTA" else "BOS"
-            events.append({"type":kind,"direction":direction,"level":active_high[1],
-                           "pivot_index":active_high[0],"break_index":i,"break_time":candle["time"]})
-            used_high.add(active_high[0]); trend = direction
-        elif down:
-            direction = "BAJISTA"
-            kind = "CHoCH" if trend == "ALCISTA" else "BOS"
-            events.append({"type":kind,"direction":direction,"level":active_low[1],
-                           "pivot_index":active_low[0],"break_index":i,"break_time":candle["time"]})
-            used_low.add(active_low[0]); trend = direction
+            if p[0] == confirmed: last_low = p
 
-    # Seleccionar marcas coherentes con el sesgo estructural actual:
-    # BOS es el último quiebre a favor; CHoCH el último quiebre contrario
-    # que inició/cambió la estructura vigente.
-    same = [e for e in events if e["direction"] == bias]
-    opposite = [e for e in events if e["direction"] != bias]
-    last_bos = next((e for e in reversed(same) if e["type"] == "BOS"), None)
-    last_choch = next((e for e in reversed(opposite) if e["type"] == "CHoCH"), None)
-    if last_choch is None:
-        # Si no hubo reversión dentro de la ventana, mostrar el último cambio
-        # estructural a favor como CHoCH solo si fue el primer quiebre de tendencia.
-        last_choch = next((e for e in reversed(same) if e["type"] == "CHoCH"), None)
+        up = (last_high is not None and last_high[0] not in used_high
+              and candle["close"] > last_high[1])
+        down = (last_low is not None and last_low[0] not in used_low
+                and candle["close"] < last_low[1])
+
+        if up and (not down or candle["close"] >= candle["open"]):
+            origin_pool = [p for p in lows if p[0] < last_high[0] and p[0] not in used_low]
+            origin = origin_pool[-1] if origin_pool else min(
+                [(j, data[j]["low"]) for j in range(max(0,last_high[0]-12),last_high[0]+1)],
+                key=lambda p:p[1])
+            events.append({"direction":"ALCISTA","level":last_high[1],
+                           "pivot_index":last_high[0],"break_index":i,
+                           "origin_index":origin[0],"origin_level":origin[1],
+                           "break_time":candle["time"]})
+            used_high.add(last_high[0])
+            structure = "ALCISTA"
+        elif down:
+            origin_pool = [p for p in highs if p[0] < last_low[0] and p[0] not in used_high]
+            origin = origin_pool[-1] if origin_pool else max(
+                [(j, data[j]["high"]) for j in range(max(0,last_low[0]-12),last_low[0]+1)],
+                key=lambda p:p[1])
+            events.append({"direction":"BAJISTA","level":last_low[1],
+                           "pivot_index":last_low[0],"break_index":i,
+                           "origin_index":origin[0],"origin_level":origin[1],
+                           "break_time":candle["time"]})
+            used_low.add(last_low[0])
+            structure = "BAJISTA"
+
+    # Determinar sesgo vigente por el último quiebre confirmado y su nivel protegido.
+    last_event = events[-1] if events else None
+    if last_event:
+        bias = last_event["direction"]
+        later_lows = [p for p in lows if p[0] > last_event["origin_index"]]
+        later_highs = [p for p in highs if p[0] > last_event["pivot_index"]]
+        if bias == "ALCISTA" and later_lows:
+            protected = min(later_lows[-2:] or later_lows, key=lambda p:p[1])
+            if data[-1]["close"] < protected[1]:
+                bias = "BAJISTA"
+        elif bias == "BAJISTA" and later_highs:
+            protected = max(later_highs[-2:] or later_highs, key=lambda p:p[1])
+            if data[-1]["close"] > protected[1]:
+                bias = "ALCISTA"
+    else:
+        # Fallback estructural HH/HL vs LH/LL, sin clasificar por variación neta.
+        if len(highs)>=2 and len(lows)>=2:
+            bias = "ALCISTA" if highs[-1][1]>highs[-2][1] and lows[-1][1]>lows[-2][1] else (
+                   "BAJISTA" if highs[-1][1]<highs[-2][1] and lows[-1][1]<lows[-2][1] else "LATERAL")
+        else:
+            bias = "LATERAL"
+
+    # Para la referencia, BOS marca el origen protegido del último impulso
+    # y CHoCH marca el swing cuyo quiebre confirmó ese impulso.
+    chosen = next((e for e in reversed(events) if e["direction"] == bias), None)
+    if chosen is None:
+        chosen = last_event
+    last_bos = None
+    last_choch = None
+    if chosen:
+        last_bos = {"direction":chosen["direction"],"level":chosen["origin_level"],
+                    "pivot_index":chosen["origin_index"],"break_index":chosen["break_index"],
+                    "break_time":chosen["break_time"]}
+        last_choch = {"direction":chosen["direction"],"level":chosen["level"],
+                      "pivot_index":chosen["pivot_index"],"break_index":chosen["break_index"],
+                      "break_time":chosen["break_time"]}
 
     price = data[-1]["close"]
     if bias == "ALCISTA":
-        candidates = [p for p in highs if p[1] > price]
-        target = min(candidates, key=lambda p:p[1]) if candidates else None
+        ahead = [p for p in highs if p[1] > price]
+        target = min(ahead,key=lambda p:p[1]) if ahead else None
+    elif bias == "BAJISTA":
+        below = [p for p in lows if p[1] < price]
+        target = max(below,key=lambda p:p[1]) if below else None
     else:
-        candidates = [p for p in lows if p[1] < price]
-        target = max(candidates, key=lambda p:p[1]) if candidates else None
-
-    return {"bias":bias,"event":events[-1] if events else None,"events":events,
+        target = None
+    return {"bias":bias,"event":last_event,"events":events,
             "last_bos":last_bos,"last_choch":last_choch,"target":target}
 
 def draw(data, state, label, interval):
@@ -238,49 +253,49 @@ def draw(data, state, label, interval):
 
     ev = state['event']
     if interval == '1h':
-        # H1: dibujar siempre el último BOS y el último CHoCH calculados sobre
-        # todo el histórico, aunque el pivote haya quedado fuera de las 90 velas visibles.
-        for item, tag in (
-            (state.get("last_bos"), "BOS"),
-            (state.get("last_choch"), "CHoCH")
-        ):
-            if not item:
-                continue
-            level = item["level"]
-            pivot = item["pivot_index"] - offset
-            brk = item["break_index"] - offset
-            # BOS se prolonga hasta la escala derecha; CHoCH une el pivote
-            # con la vela que confirmó la ruptura, como en la referencia.
-            x0 = max(0, pivot) if pivot < len(view) else 0
-            if tag == "BOS":
-                x1 = len(view) - 1
-            else:
-                x1 = min(len(view) - 1, brk)
-                if brk < 0:
-                    x0, x1 = 0, min(len(view) - 1, 12)
-                elif pivot < 0:
-                    x0 = max(0, x1 - 12)
-                if x1 <= x0:
-                    x0 = max(0, x1 - 1)
-            color = "#26c6da"
-            ax.plot([x0, x1], [level, level], color=color, lw=2.0, zorder=6)
-            direction = item["direction"]
-            label_x = x1 if tag == "CHoCH" else len(view) - 1
-            ax.annotate(f"{tag} {level:,.1f}",
-                        xy=(label_x, level), xytext=(-4, 7 if tag == "BOS" else 7),
-                        textcoords="offset points", color=color, fontsize=11,
-                        weight="bold", ha="right", va="bottom",
-                        bbox=dict(fc="#050505", ec="none", alpha=.96, pad=1.5),
-                        zorder=8)
+        # Distribución visual basada en la captura de TradingView:
+        # CHoCH corto entre swing y ruptura; BOS desde el origen hasta la derecha.
+        bos = state.get("last_bos")
+        choch = state.get("last_choch")
+        cyan = "#20bfd2"
+        if bos:
+            bx0 = max(0, bos["pivot_index"] - offset)
+            bx1 = len(view) - 1
+            by = bos["level"]
+            ax.plot([bx0, bx1], [by, by], color=cyan, lw=2.1, zorder=7)
+            ax.annotate("BOS", xy=(min(bx0+8,bx1-1), by), xytext=(0,7),
+                        textcoords="offset points", color="white", fontsize=12,
+                        weight="bold", ha="left", va="bottom",
+                        bbox=dict(fc="#050505",ec="none",alpha=.94,pad=1), zorder=9)
+            ax.annotate(f"{by:,.1f}", xy=(1.0,by), xycoords=("axes fraction","data"),
+                        xytext=(9,0), textcoords="offset points", ha="left", va="center",
+                        color="#061014", fontsize=12, weight="bold", clip_on=False,
+                        bbox=dict(boxstyle="square,pad=.34",fc=cyan,ec=cyan,lw=.8),
+                        annotation_clip=False,zorder=10)
+        if choch:
+            cx0 = max(0, choch["pivot_index"] - offset)
+            cx1 = min(len(view)-1, choch["break_index"] - offset)
+            if cx1 <= cx0:
+                cx0 = max(0,cx1-8)
+            cy = choch["level"]
+            ax.plot([cx0,cx1],[cy,cy],color=cyan,lw=2.0,zorder=8)
+            ax.annotate("CHOCH",xy=((cx0+cx1)/2,cy),xytext=(0,7),
+                        textcoords="offset points",color="white",fontsize=12,
+                        weight="bold",ha="center",va="bottom",
+                        bbox=dict(fc="#050505",ec="none",alpha=.94,pad=1),zorder=10)
         target = state.get("target")
         if target:
-            level = target[1]
-            ax.axhline(level, color="#8d9cff", lw=1.1, ls=(0, (2, 4)), alpha=.9, zorder=4)
-            ax.annotate(("RESISTENCIA " if bias == "ALCISTA" else "SOPORTE ") + f"{level:,.1f}",
-                        xy=(len(view)-1, level), xytext=(-5, 5),
-                        textcoords="offset points", color="#aab7ff", fontsize=9,
-                        ha="right", va="bottom",
-                        bbox=dict(fc="#050505", ec="none", alpha=.9, pad=1), zorder=7)
+            ty = target[1]
+            ax.axhline(ty,color="white",lw=1.5,ls=(0,(1,4)),alpha=.95,zorder=4)
+            ax.annotate("Próxima resistencia" if bias=="ALCISTA" else "Próximo soporte",
+                        xy=(0,ty),xytext=(4,7),textcoords="offset points",
+                        color="white",fontsize=11,weight="bold",ha="left",va="bottom",
+                        bbox=dict(fc="#050505",ec="none",alpha=.9,pad=1),zorder=8)
+            ax.annotate(f"{ty:,.1f}",xy=(1.0,ty),xycoords=("axes fraction","data"),
+                        xytext=(9,0),textcoords="offset points",ha="left",va="center",
+                        color="#111111",fontsize=12,weight="bold",clip_on=False,
+                        bbox=dict(boxstyle="square,pad=.34",fc="white",ec="white"),
+                        annotation_clip=False,zorder=10)
     elif interval == '15m':
         # M15: mostrar solamente el CHoCH y el BOS más recientes.
         events = state.get('events', [])
