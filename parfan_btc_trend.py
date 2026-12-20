@@ -7,6 +7,7 @@ Envía tres imágenes verticales 3:4 (una por temporalidad) a Telegram.
 """
 import json
 import os
+import random
 import time
 import urllib.parse
 import urllib.request
@@ -433,22 +434,31 @@ def draw_chart(tf, result, output_path=None, test_mode=False):
     plt.close(fig)
 
 
-def _interpolate_test_path(anchors, count):
-    """Interpolación determinista entre puntos de giro para gráficos de demostración."""
+def _interpolate_test_path(anchors, count, seed):
+    """Trayectoria de prueba con ruido correlacionado y anclajes exactos."""
+    import math
+    rng = random.Random(seed)
     values = [0.0] * count
     for (i0, p0), (i1, p1) in zip(anchors, anchors[1:]):
         span = max(1, i1 - i0)
-        for i in range(i0, i1 + 1):
-            ratio = (i - i0) / span
+        shocks = []
+        shock = 0.0
+        for _ in range(span + 1):
+            shock = 0.58 * shock + rng.gauss(0.0, 1.0)
+            shocks.append(shock)
+        start_shock, end_shock = shocks[0], shocks[-1]
+        scale = max(abs(p0), abs(p1)) * 0.00115
+        for step, i in enumerate(range(i0, i1 + 1)):
+            ratio = step / span
             base = p0 + (p1 - p0) * ratio
-            # Ondulación pequeña y nula en los anclajes: evita una línea artificialmente recta.
-            import math
-            wave = 24.0 * math.sin(math.pi * ratio) * math.sin(i * 0.73)
-            values[i] = base + wave
+            bridge = shocks[step] - (start_shock * (1-ratio) + end_shock * ratio)
+            local_wave = 0.00028 * p0 * math.sin(i * 1.71)
+            values[i] = base + bridge * scale * math.sin(math.pi * ratio) + local_wave * math.sin(math.pi * ratio)
+        values[i0], values[i1] = p0, p1
     for i in range(0, anchors[0][0]):
-        values[i] = anchors[0][1]
+        values[i] = anchors[0][1] + rng.gauss(0.0, anchors[0][1] * 0.00045)
     for i in range(anchors[-1][0] + 1, count):
-        values[i] = anchors[-1][1]
+        values[i] = anchors[-1][1] + rng.gauss(0.0, anchors[-1][1] * 0.00045)
     return values
 
 
@@ -487,17 +497,23 @@ def make_synthetic_test_result(tf, direction):
         target = 42700.0
         trend, bias, event_direction = "BAJISTA", "BEARISH", "BAJISTA"
 
-    closes = _interpolate_test_path(anchors, count)
+    seed = (sum(ord(ch) for ch in tf) * 1009) + (17 if bullish else 31)
+    rng = random.Random(seed)
+    closes = _interpolate_test_path(anchors, count, seed)
     data = []
+    previous_close = closes[0]
     for i, close in enumerate(closes):
-        open_price = close - (34.0 if i % 2 == 0 else -34.0)
-        high = max(open_price, close) + 58.0
-        low = min(open_price, close) - 58.0
+        open_price = previous_close + rng.gauss(0.0, close * 0.00038)
+        wick_up = abs(rng.gauss(close * 0.00042, close * 0.00016))
+        wick_down = abs(rng.gauss(close * 0.00042, close * 0.00016))
+        high = max(open_price, close) + wick_up
+        low = min(open_price, close) - wick_down
         data.append({
             "time": now_ms - (count - 1 - i) * interval_ms,
             "open": open_price, "high": high, "low": low,
-            "close": close, "volume": 1.0
+            "close": close, "volume": rng.uniform(0.7, 1.4)
         })
+        previous_close = close
 
     # La mecha exacta del origen determina el nivel BOS.
     # El pivote exacto determina el nivel CHoCH.
