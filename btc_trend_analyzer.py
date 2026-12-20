@@ -76,7 +76,7 @@ def render(results):
     center("ESTADO ACTUAL DE TENDENCIAS",233,f(31),(210,240,255))
     d.rounded_rectangle((48,325,1152,425),radius=20,fill=(7,19,35),outline=(90,135,165),width=2)
     d.line((350,325,350,425),fill=(80,130,160),width=2); d.line((710,325,710,425),fill=(80,130,160),width=2)
-    center("TEMPORALIDAD",354,f(25),white); center("TENDENCIA",354,f(27),white)
+    d.text((70,354),"TEMPORALIDAD",font=f(25),fill=white); d.text((430,354),"TENDENCIA",font=f(27),fill=white)
     d.text((754,344),"NIVEL DE RUPTURA",font=f(24),fill=white); d.text((754,380),"PARA CAMBIO DE ESTRUCTURA",font=f(17),fill=white)
     for i,tf in enumerate(("M1","M5","M15","H1")):
         y=445+i*195; r=results[tf]; trend=r["trend"]
