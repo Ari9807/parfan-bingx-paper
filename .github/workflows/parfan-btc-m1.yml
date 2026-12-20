@@ -50,3 +50,5 @@ jobs:
           git diff --cached --quiet || git commit -m "Actualizar estados Parfan BTC M1 M5 M15"
           git pull --rebase origin main
           git push origin HEAD:main
+
+# Re-run after fixing missing time import.
