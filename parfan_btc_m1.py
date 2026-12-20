@@ -12,10 +12,10 @@ SYMBOL = "BTC-USDT"
 TZ = timezone(timedelta(hours=-3))
 LEFT = RIGHT = 2
 CANDLES = 90
-TIMEFRAMES = {"1m": {"label": "M1", "ms": 60_000}, "5m": {"label": "M5", "ms": 300_000}, "15m": {"label": "M15", "ms": 900_000}}
+TIMEFRAMES = {"1m": {"label": "M1", "ms": 60_000, "limit": 250}, "5m": {"label": "M5", "ms": 300_000, "limit": 250}, "15m": {"label": "M15", "ms": 900_000, "limit": 250}, "1h": {"label": "H1", "ms": 3_600_000, "limit": 1000}}
 
-def fetch(interval, interval_ms):
-    q = urllib.parse.urlencode({"symbol": SYMBOL, "interval": interval, "limit": 250})
+def fetch(interval, interval_ms, limit=250):
+    q = urllib.parse.urlencode({"symbol": SYMBOL, "interval": interval, "limit": limit})
     req = urllib.request.Request(BASE + "?" + q, headers={"User-Agent": "ParfanBTC/1.0"})
     with urllib.request.urlopen(req, timeout=25) as r:
         payload = json.loads(r.read().decode())
@@ -37,8 +37,10 @@ def fetch(interval, interval_ms):
         if close_time <= now:
             out[t] = candle
     data = [out[k] for k in sorted(out)]
-    if len(data) < 80:
+    if len(data) < min(80, limit):
         raise RuntimeError(f"Velas cerradas insuficientes en {interval}: {len(data)}")
+    if interval == "1h" and len(data) < 1000:
+        raise RuntimeError(f"H1 requiere 1000 velas cerradas; BingX devolvió {len(data)}")
     return data
 
 def pivots(data):
@@ -114,6 +116,47 @@ def analyze_m15(data):
                            'pivot_index': last_l[0], 'break_index': i, 'break_time': candle['time']})
             bias, used_l = direction, last_l[0]
     return {'bias': bias, 'event': events[-1] if events else None, 'events': events}
+
+def analyze_h1(data):
+    """Clasifica H1 a partir de rupturas confirmadas por cierre en las 1000 velas."""
+    highs, lows = pivots(data)
+    events = []
+    bias = None
+    used_h = used_l = -1
+    last_h = last_l = None
+    for i, candle in enumerate(data):
+        hs = [p for p in highs if p[0] + RIGHT <= i]
+        ls = [p for p in lows if p[0] + RIGHT <= i]
+        if hs: last_h = hs[-1]
+        if ls: last_l = ls[-1]
+        bh = last_h and last_h[0] > used_h and i > last_h[0] + RIGHT and candle["close"] > last_h[1]
+        bl = last_l and last_l[0] > used_l and i > last_l[0] + RIGHT and candle["close"] < last_l[1]
+        if bh and (not bl or candle["close"] >= candle["open"]):
+            direction = "ALCISTA"
+            kind = "CHoCH" if bias == "BAJISTA" else "BOS"
+            events.append({"type":kind,"direction":direction,"level":last_h[1],"pivot_index":last_h[0],"break_index":i,"break_time":candle["time"]})
+            bias, used_h = direction, last_h[0]
+        elif bl:
+            direction = "BAJISTA"
+            kind = "CHoCH" if bias == "ALCISTA" else "BOS"
+            events.append({"type":kind,"direction":direction,"level":last_l[1],"pivot_index":last_l[0],"break_index":i,"break_time":candle["time"]})
+            bias, used_l = direction, last_l[0]
+    if bias is None:
+        rh = [p for p in highs if p[0] + RIGHT < len(data)][-2:]
+        rl = [p for p in lows if p[0] + RIGHT < len(data)][-2:]
+        if len(rh) == 2 and len(rl) == 2:
+            bias = "ALCISTA" if rh[-1][1] > rh[-2][1] and rl[-1][1] > rl[-2][1] else "BAJISTA"
+        else:
+            bias = "ALCISTA" if data[-1]["close"] >= data[0]["close"] else "BAJISTA"
+    price = data[-1]["close"]
+    candidates = [p for p in (highs if bias == "ALCISTA" else lows) if (p[1] > price if bias == "ALCISTA" else p[1] < price)]
+    target = (min(candidates, key=lambda p:p[1]) if bias == "ALCISTA" else max(candidates, key=lambda p:p[1])) if candidates else None
+    latest = {}
+    for e in events:
+        if e["direction"] == bias: latest[e["type"]] = e
+    return {"bias":bias,"event":events[-1] if events else None,"events":events,
+            "last_bos":latest.get("BOS"),"last_choch":latest.get("CHoCH"),"target":target}
+
 def draw(data, state, label, interval):
     # Estética inspirada en TradingView móvil: fondo negro, velas finas cyan/rojo,
     # escala derecha amplia y niveles estructurales discretos y legibles.
