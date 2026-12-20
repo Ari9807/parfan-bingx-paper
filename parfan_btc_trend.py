@@ -432,7 +432,13 @@ def structure_analysis_h1(data):
                     "pivot_index":pi,"break_index":i,"time":candle["time"]}
                 bias = "BEARISH"
                 protected_high = origin
-                last_bos = None
+                # BOS visual asociado: anclarlo a la primera mecha del impulso
+                # que terminó rompiendo el mínimo protegido y generó este CHoCH.
+                last_bos = {"type":"BOS","direction":"BAJISTA",
+                    "broken_level":level,
+                    "origin_index":origin[0] if origin else max(0, i-1),
+                    "origin_price":origin[1] if origin else data[max(0, i-1)]["high"],
+                    "pivot_index":pi,"break_index":i,"time":candle["time"]}
                 used_lows.add(pi)
                 continue
 
@@ -460,7 +466,13 @@ def structure_analysis_h1(data):
                     "pivot_index":pi,"break_index":i,"time":candle["time"]}
                 bias = "BULLISH"
                 protected_low = origin
-                last_bos = None
+                # BOS visual asociado: origen (primera mecha) del impulso alcista
+                # que rompió el máximo protegido y produjo este CHoCH.
+                last_bos = {"type":"BOS","direction":"ALCISTA",
+                    "broken_level":level,
+                    "origin_index":origin[0] if origin else max(0, i-1),
+                    "origin_price":origin[1] if origin else data[max(0, i-1)]["low"],
+                    "pivot_index":pi,"break_index":i,"time":candle["time"]}
                 used_highs.add(pi)
                 continue
 
