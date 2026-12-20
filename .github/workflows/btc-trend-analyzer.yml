@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       force_telegram_test:
-        description: "Enviar siempre las tres imágenes de prueba a Telegram"
+        description: "Enviar imágenes de prueba de las cuatro temporalidades a Telegram"
         required: false
         type: boolean
         default: false
