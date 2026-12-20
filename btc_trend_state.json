@@ -1,32 +1,32 @@
 {
   "timeframes": {
     "M1": {
-      "trend": "ALCISTA",
-      "level": 46823.7,
-      "close": 46884.5,
-      "candle_time": 1797794400000,
-      "updated_at": "2026-12-20T19:21:43.090766+00:00"
+      "trend": "BAJISTA",
+      "level": 46926.0,
+      "close": 46845.8,
+      "candle_time": 1797795420000,
+      "updated_at": "2026-12-20T19:38:58.801299+00:00"
     },
     "M5": {
       "trend": "ALCISTA",
       "level": 46644.3,
-      "close": 46908.1,
-      "candle_time": 1797794100000,
-      "updated_at": "2026-12-20T19:21:43.090801+00:00"
+      "close": 46816.3,
+      "candle_time": 1797795000000,
+      "updated_at": "2026-12-20T19:38:58.801336+00:00"
     },
     "M15": {
-      "trend": "BAJISTA",
-      "level": 47407.4,
-      "close": 46854.2,
-      "candle_time": 1797793200000,
-      "updated_at": "2026-12-20T19:21:43.090804+00:00"
+      "trend": "ALCISTA",
+      "level": 46644.3,
+      "close": 46863.5,
+      "candle_time": 1797794100000,
+      "updated_at": "2026-12-20T19:38:58.801339+00:00"
     },
     "H1": {
       "trend": "ALCISTA",
       "level": 44000.0,
       "close": 46850.6,
       "candle_time": 1797789600000,
-      "updated_at": "2026-12-20T19:21:43.090806+00:00"
+      "updated_at": "2026-12-20T19:38:58.801342+00:00"
     }
   }
 }
