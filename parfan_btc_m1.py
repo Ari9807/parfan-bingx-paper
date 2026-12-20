@@ -120,7 +120,7 @@ def analyze_m15(data):
     return {'bias': bias, 'event': events[-1] if events else None, 'events': events}
 
 def analyze_h1(data):
-    """Motor H1 independiente: eventos BOS/CHoCH separados y pivotes confirmados."""
+    """H1: secuencia cronológica de swings; BOS y CHoCH son rupturas distintas."""
     left = right = 3
     highs, lows = [], []
     for i in range(left, len(data)-right):
@@ -130,103 +130,85 @@ def analyze_h1(data):
         if all(lo < data[j]["low"] for j in range(i-left, i+right+1) if j != i):
             lows.append((i, lo))
 
-    # Reconstrucción temporal: cada swing entra al mapa recién al confirmarse.
+    # Estimar el sesgo inicial con swings tempranos, sin mirar el tramo final.
+    early_h = [p for p in highs if p[0] < len(data)*0.35]
+    early_l = [p for p in lows if p[0] < len(data)*0.35]
+    trend = None
+    if len(early_h) >= 2 and len(early_l) >= 2:
+        hh = early_h[-1][1] > early_h[-2][1]
+        hl = early_l[-1][1] > early_l[-2][1]
+        lh = early_h[-1][1] < early_h[-2][1]
+        ll = early_l[-1][1] < early_l[-2][1]
+        if lh and ll:
+            trend = "BAJISTA"
+        elif hh and hl:
+            trend = "ALCISTA"
+
     events = []
     active_high = active_low = None
     used_high, used_low = set(), set()
-    trend = None
-    last_bos = last_choch = None
-    protected_low = protected_high = None
-
-    # La tendencia arranca sin sesgo y se reconstruye cronológicamente.
-
     for i, candle in enumerate(data):
-        confirmed_index = i - right
-        for p in highs:
-            if p[0] == confirmed_index: active_high = p
-        for p in lows:
-            if p[0] == confirmed_index: active_low = p
+        confirmed = i - right
+        if confirmed >= 0:
+            for p in highs:
+                if p[0] == confirmed: active_high = p
+            for p in lows:
+                if p[0] == confirmed: active_low = p
 
-        broke_up = (active_high is not None and active_high[0] not in used_high
-                    and i > active_high[0] + right and candle["close"] > active_high[1])
-        broke_down = (active_low is not None and active_low[0] not in used_low
-                      and i > active_low[0] + right and candle["close"] < active_low[1])
+        up = (active_high is not None and active_high[0] not in used_high
+              and i > active_high[0] + right and candle["close"] > active_high[1])
+        down = (active_low is not None and active_low[0] not in used_low
+                and i > active_low[0] + right and candle["close"] < active_low[1])
 
-        if broke_up and (not broke_down or candle["close"] >= candle["open"]):
+        if up and down:
+            if abs(candle["close"]-active_high[1]) >= abs(candle["close"]-active_low[1]):
+                down = False
+            else:
+                up = False
+
+        if up:
             direction = "ALCISTA"
             kind = "CHoCH" if trend == "BAJISTA" else "BOS"
-            prior_lows = [p for p in lows if p[0] + right < i and p[0] not in used_low]
-            origin = prior_lows[-1] if prior_lows else None
             event = {"type":kind,"direction":direction,"level":active_high[1],
                      "pivot_index":active_high[0],"break_index":i,
                      "break_time":candle["time"]}
             events.append(event)
             used_high.add(active_high[0])
-            if kind == "CHoCH":
-                last_choch = dict(event)
-            else:
-                last_bos = dict(event)
-                if origin:
-                    protected_low = origin
             trend = direction
-
-        elif broke_down:
+        elif down:
             direction = "BAJISTA"
             kind = "CHoCH" if trend == "ALCISTA" else "BOS"
-            prior_highs = [p for p in highs if p[0] + right < i and p[0] not in used_high]
-            origin = prior_highs[-1] if prior_highs else None
             event = {"type":kind,"direction":direction,"level":active_low[1],
                      "pivot_index":active_low[0],"break_index":i,
                      "break_time":candle["time"]}
             events.append(event)
             used_low.add(active_low[0])
-            if kind == "CHoCH":
-                last_choch = dict(event)
-            else:
-                last_bos = dict(event)
-                if origin:
-                    protected_high = origin
             trend = direction
 
-    # Si no se pudo sembrar tendencia, usar el último quiebre confirmado.
-    if trend is None and events:
-        trend = events[-1]["direction"]
     if trend is None:
-        if len(highs)>=2 and len(lows)>=2 and highs[-1][1]>highs[-2][1] and lows[-1][1]>lows[-2][1]:
-            trend = "ALCISTA"
-        elif len(highs)>=2 and len(lows)>=2 and highs[-1][1]<highs[-2][1] and lows[-1][1]<lows[-2][1]:
-            trend = "BAJISTA"
-        else:
+        if len(highs)>=2 and len(lows)>=2:
+            if highs[-1][1] > highs[-2][1] and lows[-1][1] > lows[-2][1]:
+                trend = "ALCISTA"
+            elif highs[-1][1] < highs[-2][1] and lows[-1][1] < lows[-2][1]:
+                trend = "BAJISTA"
+        if trend is None:
             trend = "LATERAL"
 
-    # BOS horizontal representa el swing protegido que sostiene la tendencia,
-    # no el precio del mismo swing que originó el evento CHoCH.
+    # El último BOS y CHoCH son eventos de ruptura reales, no pivotes protegidos.
+    last_bos = next((e for e in reversed(events) if e["type"] == "BOS"), None)
+    last_choch = next((e for e in reversed(events) if e["type"] == "CHoCH"), None)
+
+    # Próximo swing no roto en la dirección de la tendencia.
     if trend == "ALCISTA":
-        candidates = [p for p in lows if p[0] < len(data)-right]
-        if candidates:
-            protected_low = protected_low or candidates[-1]
-        target_candidates = [p for p in highs if p[1] > data[-1]["close"]]
-        target = min(target_candidates, key=lambda p:p[1]) if target_candidates else None
-        bos_level = protected_low[1] if protected_low else None
-        bos_index = protected_low[0] if protected_low else None
+        candidates = [p for p in highs if p[1] > data[-1]["close"] and p[0] < len(data)-right]
+        target = min(candidates, key=lambda p:p[1]) if candidates else None
     elif trend == "BAJISTA":
-        candidates = [p for p in highs if p[0] < len(data)-right]
-        if candidates:
-            protected_high = protected_high or candidates[-1]
-        target_candidates = [p for p in lows if p[1] < data[-1]["close"]]
-        target = max(target_candidates, key=lambda p:p[1]) if target_candidates else None
-        bos_level = protected_high[1] if protected_high else None
-        bos_index = protected_high[0] if protected_high else None
+        candidates = [p for p in lows if p[1] < data[-1]["close"] and p[0] < len(data)-right]
+        target = max(candidates, key=lambda p:p[1]) if candidates else None
     else:
         target = None
-        bos_level = bos_index = None
-
-    bos = ({"direction":trend,"level":bos_level,"pivot_index":bos_index}
-           if bos_level is not None else None)
-    # No fabricar CHoCH: si no hubo cambio de tendencia confirmado, no se dibuja.
-    choch = last_choch
     return {"bias":trend,"event":events[-1] if events else None,"events":events,
-            "last_bos":bos,"last_choch":choch,"target":target}
+            "last_bos":last_bos,"last_choch":last_choch,"target":target}
 
 def draw(data, state, label, interval):
     # Estética inspirada en TradingView móvil: fondo negro, velas finas cyan/rojo,
@@ -261,45 +243,41 @@ def draw(data, state, label, interval):
 
     ev = state['event']
     if interval == '1h':
-        bos = state.get("last_bos")
-        choch = state.get("last_choch")
         cyan = "#20bfd2"
-        if bos:
-            x0 = max(0, bos["pivot_index"] - offset)
-            y = bos["level"]
-            ax.plot([x0, len(view)-1], [y, y], color=cyan, lw=2.1, zorder=7)
-            ax.annotate("BOS", xy=(min(x0+8,len(view)-2),y), xytext=(0,7),
-                        textcoords="offset points",color="white",fontsize=12,
-                        weight="bold",ha="left",va="bottom",
-                        bbox=dict(fc="#050505",ec="none",alpha=.94,pad=1),zorder=9)
-            ax.annotate(f"{y:,.1f}",xy=(1.0,y),xycoords=("axes fraction","data"),
-                        xytext=(9,0),textcoords="offset points",ha="left",va="center",
-                        color="#061014",fontsize=12,weight="bold",clip_on=False,
-                        bbox=dict(boxstyle="square,pad=.34",fc=cyan,ec=cyan,lw=.8),
-                        annotation_clip=False,zorder=10)
-        if choch:
-            x0 = max(0, choch["pivot_index"] - offset)
-            x1 = min(len(view)-1, choch["break_index"] - offset)
-            if x1 > x0:
-                y = choch["level"]
-                ax.plot([x0,x1],[y,y],color=cyan,lw=2.0,zorder=8)
-                ax.annotate("CHoCH",xy=((x0+x1)/2,y),xytext=(0,7),
-                            textcoords="offset points",color="white",fontsize=12,
-                            weight="bold",ha="center",va="bottom",
-                            bbox=dict(fc="#050505",ec="none",alpha=.94,pad=1),zorder=10)
+        for item in (state.get("last_choch"), state.get("last_bos")):
+            if not item:
+                continue
+            px = item["pivot_index"] - offset
+            bx = item["break_index"] - offset
+            if bx < 0 or px >= len(view):
+                continue
+            x0 = max(0, px)
+            x1 = min(len(view)-1, bx)
+            y = item["level"]
+            ax.plot([x0, x1], [y, y], color=cyan, lw=2.1, zorder=8)
+            label_text = item["type"]
+            ax.annotate(label_text, xy=(x1,y), xytext=(-3,7),
+                        textcoords="offset points", color="white", fontsize=12,
+                        weight="bold", ha="right", va="bottom",
+                        bbox=dict(fc="#050505", ec="none", alpha=.94, pad=1), zorder=10)
+            ax.annotate(f"{y:,.1f}", xy=(1.0,y), xycoords=("axes fraction","data"),
+                        xytext=(9,0), textcoords="offset points", ha="left", va="center",
+                        color="#061014", fontsize=12, weight="bold", clip_on=False,
+                        bbox=dict(boxstyle="square,pad=.34", fc=cyan, ec=cyan, lw=.8),
+                        annotation_clip=False, zorder=11)
         target = state.get("target")
         if target:
             ty = target[1]
-            ax.axhline(ty,color="white",lw=1.5,ls=(0,(1,4)),alpha=.95,zorder=4)
+            ax.axhline(ty, color="white", lw=1.5, ls=(0,(1,4)), alpha=.95, zorder=4)
             ax.annotate("Próxima resistencia" if bias=="ALCISTA" else "Próximo soporte",
-                        xy=(0,ty),xytext=(4,7),textcoords="offset points",
-                        color="white",fontsize=11,weight="bold",ha="left",va="bottom",
-                        bbox=dict(fc="#050505",ec="none",alpha=.9,pad=1),zorder=8)
-            ax.annotate(f"{ty:,.1f}",xy=(1.0,ty),xycoords=("axes fraction","data"),
-                        xytext=(9,0),textcoords="offset points",ha="left",va="center",
-                        color="#111111",fontsize=12,weight="bold",clip_on=False,
-                        bbox=dict(boxstyle="square,pad=.34",fc="white",ec="white"),
-                        annotation_clip=False,zorder=10)
+                        xy=(0,ty), xytext=(4,7), textcoords="offset points",
+                        color="white", fontsize=11, weight="bold", ha="left", va="bottom",
+                        bbox=dict(fc="#050505", ec="none", alpha=.9, pad=1), zorder=8)
+            ax.annotate(f"{ty:,.1f}", xy=(1.0,ty), xycoords=("axes fraction","data"),
+                        xytext=(9,0), textcoords="offset points", ha="left", va="center",
+                        color="#111111", fontsize=12, weight="bold", clip_on=False,
+                        bbox=dict(boxstyle="square,pad=.34", fc="white", ec="white"),
+                        annotation_clip=False, zorder=10)
     elif interval == '15m':
         # M15: mostrar solamente el CHoCH y el BOS más recientes.
         events = state.get('events', [])
