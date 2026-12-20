@@ -12,7 +12,22 @@ TOKEN=os.environ["TELEGRAM_BOT_TOKEN"]; CHAT=os.environ["TELEGRAM_CHAT_ID"]
 
 def get(url):
     req=urllib.request.Request(url,headers={"User-Agent":"BTC-Trend-Analyzer/1.0"})
-    with urllib.request.urlopen(req,timeout=25) as r: return json.loads(r.read())
+    last_error = None
+    for attempt in range(6):
+        try:
+            with urllib.request.urlopen(req,timeout=25) as r:
+                payload = json.loads(r.read())
+            if payload.get("code") in (100410, 100429):
+                raise RuntimeError(str(payload))
+            return payload
+        except Exception as exc:
+            last_error = exc
+            if attempt == 5:
+                break
+            delay = min(30, 3 * (2 ** attempt))
+            print("BingX limit/error; retry " + str(attempt+1) + "/5 in " + str(delay) + "s: " + str(exc), flush=True)
+            time.sleep(delay)
+    raise RuntimeError("BingX no respondió tras 6 intentos: " + str(last_error))
 
 def candles(interval,ms):
     q=urllib.parse.urlencode({"symbol":"BTC-USDT","interval":interval,"limit":300})
@@ -138,6 +153,7 @@ def main():
     old=state.get("timeframes",{}); results={}; changed=[]
     for tf,(interval,ms) in TFS.items():
         r=analyze(candles(interval,ms)); results[tf]=r
+        time.sleep(2)  # espaciar consultas para respetar el límite de BingX
         before=old.get(tf,{}).get("trend")
         if before in ("ALCISTA","BAJISTA") and r["trend"] in ("ALCISTA","BAJISTA") and before!=r["trend"]:
             changed.append(f"{tf}: {before} → {r['trend']} | nivel: {r['level']}")
