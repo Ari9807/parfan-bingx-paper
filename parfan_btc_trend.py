@@ -256,29 +256,117 @@ def structure_analysis(data, reset_bos_on_choch=False, origin_before_broken_pivo
 
 
 def structure_analysis_h1(data):
-    """H1: CHoCH marca el swing roto; BOS marca el origen real del impulso.
+    """H1 con swings protegidos: los retrocesos internos no generan CHoCH.
 
-    Para el CHoCH alcista, el BOS se ancla al último mínimo pivotado anterior
-    al máximo estructural roto (no a un mínimo interno posterior).
+    Un CHoCH bajista solo se confirma al cerrar por debajo del mínimo protegido
+    que originó el último impulso alcista. Un CHoCH alcista requiere superar
+    el máximo protegido del régimen bajista. El BOS visual asociado al CHoCH
+    conserva el origen del impulso que produjo la ruptura estructural.
     """
-    result = structure_analysis(data, reset_bos_on_choch=True)
-    choch = result.get("last_choch")
-    if choch and choch.get("direction") == "ALCISTA":
-        pivot_i = choch.get("pivot_index")
-        # Tomar el mínimo estructural que inició el tramo hacia el máximo roto.
-        # La búsqueda termina en el pivote roto: excluye retrocesos posteriores
-        # que no forman parte del impulso que produjo el CHoCH.
-        prior_high = max((p for p in result["highs"] if pivot_i is not None and p[0] < pivot_i),
-                         key=lambda x: x[0], default=None)
-        impulse_origin = max(
-            (p for p in result["lows"] if prior_high and p[0] < prior_high[0]),
-            key=lambda x: x[0], default=None
-        )
-        if impulse_origin:
-            choch["origin_index"], choch["origin_price"] = impulse_origin
-        # El nivel de invalidación queda disponible como BOS asociado al CHoCH.
-        result["last_bos"] = None
-    return result
+    highs, lows = find_pivots(data)
+    high_map = {i: p for i, p in highs}
+    low_map = {i: p for i, p in lows}
+    active_high = active_low = None
+    used_highs, used_lows = set(), set()
+    bias = "NEUTRAL"
+    protected_low = protected_high = None
+    last_bos = last_choch = None
+
+    def last_pivot_before(pivots, index):
+        return max((p for p in pivots if p[0] < index),
+                   key=lambda p: p[0], default=None)
+
+    for i, candle in enumerate(data):
+        confirmed_index = i - PIVOT_RIGHT
+        if confirmed_index in high_map:
+            active_high = (confirmed_index, high_map[confirmed_index])
+        if confirmed_index in low_map:
+            active_low = (confirmed_index, low_map[confirmed_index])
+        close = candle["close"]
+
+        if bias == "NEUTRAL":
+            broke_high = active_high and active_high[0] not in used_highs and close > active_high[1]
+            broke_low = active_low and active_low[0] not in used_lows and close < active_low[1]
+            if broke_high and not broke_low:
+                pi, level = active_high
+                origin = last_pivot_before(lows, pi)
+                protected_low = origin
+                last_bos = {"type":"BOS","direction":"ALCISTA","broken_level":level,
+                    "origin_index":origin[0] if origin else max(0,i-1),
+                    "origin_price":origin[1] if origin else data[max(0,i-1)]["low"],
+                    "pivot_index":pi,"break_index":i,"time":candle["time"]}
+                bias = "BULLISH"; used_highs.add(pi)
+            elif broke_low and not broke_high:
+                pi, level = active_low
+                origin = last_pivot_before(highs, pi)
+                protected_high = origin
+                last_bos = {"type":"BOS","direction":"BAJISTA","broken_level":level,
+                    "origin_index":origin[0] if origin else max(0,i-1),
+                    "origin_price":origin[1] if origin else data[max(0,i-1)]["high"],
+                    "pivot_index":pi,"break_index":i,"time":candle["time"]}
+                bias = "BEARISH"; used_lows.add(pi)
+            continue
+
+        if bias == "BULLISH":
+            # Solo la pérdida del mínimo protegido cambia el sesgo H1.
+            if protected_low and close < protected_low[1]:
+                pi, level = protected_low
+                origin = last_pivot_before(highs, pi)
+                last_choch = {"type":"CHoCH","direction":"BAJISTA","broken_level":level,
+                    "origin_index":origin[0] if origin else max(0,i-1),
+                    "origin_price":origin[1] if origin else data[max(0,i-1)]["high"],
+                    "pivot_index":pi[0],"break_index":i,"time":candle["time"]}
+                bias = "BEARISH"
+                protected_high = origin
+                last_bos = None
+                used_lows.add(pi[0])
+                continue
+
+            # BOS alcista: nuevo máximo estructural; actualizar mínimo protegido
+            # con el swing low que inició el tramo hacia ese máximo.
+            if active_high and active_high[0] not in used_highs and close > active_high[1]:
+                pi, level = active_high
+                origin = last_pivot_before(lows, pi)
+                if origin:
+                    protected_low = origin
+                last_bos = {"type":"BOS","direction":"ALCISTA","broken_level":level,
+                    "origin_index":origin[0] if origin else max(0,i-1),
+                    "origin_price":origin[1] if origin else data[max(0,i-1)]["low"],
+                    "pivot_index":pi,"break_index":i,"time":candle["time"]}
+                used_highs.add(pi)
+
+        elif bias == "BEARISH":
+            # Solo la superación del máximo protegido cambia el sesgo H1.
+            if protected_high and close > protected_high[1]:
+                pi, level = protected_high
+                origin = last_pivot_before(lows, pi[0])
+                last_choch = {"type":"CHoCH","direction":"ALCISTA","broken_level":level,
+                    "origin_index":origin[0] if origin else max(0,i-1),
+                    "origin_price":origin[1] if origin else data[max(0,i-1)]["low"],
+                    "pivot_index":pi[0],"break_index":i,"time":candle["time"]}
+                bias = "BULLISH"
+                protected_low = origin
+                last_bos = None
+                used_highs.add(pi[0])
+                continue
+
+            if active_low and active_low[0] not in used_lows and close < active_low[1]:
+                pi, level = active_low
+                origin = last_pivot_before(highs, pi)
+                if origin:
+                    protected_high = origin
+                last_bos = {"type":"BOS","direction":"BAJISTA","broken_level":level,
+                    "origin_index":origin[0] if origin else max(0,i-1),
+                    "origin_price":origin[1] if origin else data[max(0,i-1)]["high"],
+                    "pivot_index":pi,"break_index":i,"time":candle["time"]}
+                used_lows.add(pi)
+
+    latest_event = None
+    for candidate in (last_bos, last_choch):
+        if candidate and candidate["break_index"] == len(data)-1:
+            latest_event = candidate
+    return {"bias":bias,"highs":highs,"lows":lows,
+            "last_bos":last_bos,"last_choch":last_choch,"event":latest_event}
 
 def analyze(tf, interval_ms):
     data = get_candles(tf, interval_ms)
