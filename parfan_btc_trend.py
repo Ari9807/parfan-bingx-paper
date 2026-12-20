@@ -37,23 +37,31 @@ LOCAL_TZ = timezone(timedelta(hours=-3))
 
 def bingx_get(url):
     last_error = "error desconocido"
-    for attempt in range(4):
+    # Reintenta también los límites de frecuencia informados dentro del JSON
+    # de BingX (100410), no solo los HTTP 418/429.
+    for attempt in range(5):
         req = urllib.request.Request(url, headers={"User-Agent": "ParfanBTCTrendAnalyzer/2.0"})
         try:
             with urllib.request.urlopen(req, timeout=TIMEOUT) as response:
                 payload = json.loads(response.read().decode("utf-8"))
-            if payload.get("code") != 0:
-                raise RuntimeError(f"BingX {payload.get('code')}: {payload.get('msg', 'Error')}")
-            return payload.get("data", [])
+            code = payload.get("code")
+            if code == 0:
+                return payload.get("data", [])
+            last_error = f"BingX {code}: {payload.get('msg', 'Error')}"
+            if str(code) not in ("100410", "100429", "429"):
+                raise RuntimeError(last_error)
         except urllib.error.HTTPError as exc:
             last_error = f"HTTP {exc.code}: {exc.reason}"
             if exc.code not in (418, 429) and exc.code < 500:
                 raise RuntimeError(last_error) from exc
         except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
             last_error = str(exc)
-        if attempt < 3:
-            time.sleep(2 ** (attempt + 1))
-    raise RuntimeError(f"No se pudo consultar BingX: {last_error}")
+        if attempt < 4:
+            # Backoff progresivo para dar tiempo a que se libere el límite.
+            delay = (5, 10, 20, 30)[attempt]
+            print(f"BingX limit/error: {last_error}. Reintento en {delay}s.")
+            time.sleep(delay)
+    raise RuntimeError(f"No se pudo consultar BingX tras 5 intentos: {last_error}")
 
 
 def get_candles(interval, interval_ms, limit=250):
