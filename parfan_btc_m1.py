@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Parfan BTC M1/M5: análisis estructural BOS/CHoCH. Solo alertas; no opera."""
+"""Parfan BTC M1/M5/M15: análisis estructural BOS/CHoCH. Solo alertas; no opera."""
 import json, os, urllib.parse, urllib.request
 from datetime import datetime, timezone, timedelta
 import matplotlib
@@ -12,7 +12,7 @@ SYMBOL = "BTC-USDT"
 TZ = timezone(timedelta(hours=-3))
 LEFT = RIGHT = 2
 CANDLES = 90
-TIMEFRAMES = {"1m": {"label": "M1", "ms": 60_000}, "5m": {"label": "M5", "ms": 300_000}}
+TIMEFRAMES = {"1m": {"label": "M1", "ms": 60_000}, "5m": {"label": "M5", "ms": 300_000}, "15m": {"label": "M15", "ms": 900_000}}
 
 def fetch(interval, interval_ms):
     q = urllib.parse.urlencode({"symbol": SYMBOL, "interval": interval, "limit": 250})
