@@ -526,7 +526,8 @@ def send_current_market_test_images():
             print(f"OMITIDA {tf}: sin dirección alcista/bajista confirmada por BOS/CHoCH.")
             continue
 
-        filename = f"parfan_btc_real_{tf}.png"
+        # Prueba y ejecución normal usan exactamente el mismo archivo de salida.
+        filename = CHART_FILES[tf]
         draw_chart(tf, result, output_path=filename, test_mode=True)
         candle_time = datetime.fromtimestamp(last["time"] / 1000, LOCAL_TZ)
         caption = (
@@ -538,9 +539,10 @@ def send_current_market_test_images():
             f"Fuente: BingX Perpetual | {len(candles)} velas OHLC reales. "
             "Se muestran los últimos eventos estructurales confirmados."
         )
-        send_telegram_photo(filename, caption)
+        send_telegram_photo(CHART_FILES[tf], caption)
         print(
-            f"PRUEBA REAL enviada: {tf} | tendencia={result['trend']} | "
+            f"PRUEBA REAL enviada: {tf} | archivo={CHART_FILES[tf]} | "
+            f"tendencia={result['trend']} | "
             f"estructura={result['structure']['bias']} | "
             f"cierre={candle_time.isoformat()} | velas={len(candles)}"
         )
