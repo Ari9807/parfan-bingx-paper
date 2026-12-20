@@ -116,14 +116,14 @@ def main():
         for key in ("swing_bos","swing_choch","internal_bos","internal_choch","sweep_choch"):
             event=r.get(key)
             prior=previous.get(key) or {}
-            if event and event.get("time") and event.get("time") != prior.get("time"):
+            if previous.get("smc_initialized") and event and event.get("time") and event.get("time") != prior.get("time"):
                 changed.append(f"{tf}: {event['type']} {event['direction']} | nivel {event['level']}")
         sweep=r.get("liquidity_sweep")
         prior_sweep=previous.get("liquidity_sweep") or {}
-        if sweep and sweep.get("time") and sweep.get("time") != prior_sweep.get("time"):
+        if previous.get("smc_initialized") and sweep and sweep.get("time") and sweep.get("time") != prior_sweep.get("time"):
             changed.append(f"{tf}: SWEEP {sweep['direction']} | nivel {sweep['level']}")
     # First run establishes baseline and deliberately sends no false alert.
-    state={"timeframes":{tf:{**r,"trend":r["trend"],"updated_at":datetime.now(timezone.utc).isoformat()} for tf,r in results.items()}}
+    state={"timeframes":{tf:{**r,"smc_initialized":True,"trend":r["trend"],"updated_at":datetime.now(timezone.utc).isoformat()} for tf,r in results.items()}}
     STATE.write_text(json.dumps(state,indent=2)+"\n")
     for tf,r in results.items(): print(tf,r)
     snapshot = SNAPSHOT_FLAG.exists()
