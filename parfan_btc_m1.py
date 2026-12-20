@@ -138,14 +138,7 @@ def analyze_h1(data):
     last_bos = last_choch = None
     protected_low = protected_high = None
 
-    # Semilla de tendencia por estructura HH/HL o LH/LL más reciente.
-    if len(highs) >= 2 and len(lows) >= 2:
-        hh = highs[-1][1] > highs[-2][1]
-        hl = lows[-1][1] > lows[-2][1]
-        lh = highs[-1][1] < highs[-2][1]
-        ll = lows[-1][1] < lows[-2][1]
-        if hh and hl: trend = "ALCISTA"
-        elif lh and ll: trend = "BAJISTA"
+    # La tendencia arranca sin sesgo y se reconstruye cronológicamente.
 
     for i, candle in enumerate(data):
         confirmed_index = i - right
@@ -162,7 +155,7 @@ def analyze_h1(data):
         if broke_up and (not broke_down or candle["close"] >= candle["open"]):
             direction = "ALCISTA"
             kind = "CHoCH" if trend == "BAJISTA" else "BOS"
-            prior_lows = [p for p in lows if p[0] < i and p[0] not in used_low]
+            prior_lows = [p for p in lows if p[0] + right < i and p[0] not in used_low]
             origin = prior_lows[-1] if prior_lows else None
             event = {"type":kind,"direction":direction,"level":active_high[1],
                      "pivot_index":active_high[0],"break_index":i,
@@ -180,7 +173,7 @@ def analyze_h1(data):
         elif broke_down:
             direction = "BAJISTA"
             kind = "CHoCH" if trend == "ALCISTA" else "BOS"
-            prior_highs = [p for p in highs if p[0] < i and p[0] not in used_high]
+            prior_highs = [p for p in highs if p[0] + right < i and p[0] not in used_high]
             origin = prior_highs[-1] if prior_highs else None
             event = {"type":kind,"direction":direction,"level":active_low[1],
                      "pivot_index":active_low[0],"break_index":i,
