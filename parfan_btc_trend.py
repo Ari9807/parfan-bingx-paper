@@ -1,9 +1,9 @@
 # Solicitud de prueba manual M5/M15: mantener filtro de estructura direccional.
 # Diseño aprobado: cartel de tendencia elevado, BOS/CHoCH con trazado estructural.
 # -*- coding: utf-8 -*-
-"""Parfan BTC Trend Analyzer — BTC-USDT / M5, M15, H1.
+"""Parfan BTC Trend Analyzer — BTC-USDT / M1, M5, M15, H1.
 Analisis informativo. Solo velas cerradas. No ejecuta operaciones.
-Envía tres imágenes verticales 3:4 (una por temporalidad) a Telegram.
+Envía cuatro imágenes verticales 3:4 (una por temporalidad) a Telegram.
 """
 import json
 import os
@@ -22,7 +22,7 @@ from matplotlib.ticker import FuncFormatter
 BASE_URL = "https://open-api.bingx.com"
 KLINES_PATH = "/openApi/swap/v3/quote/klines"
 SYMBOL = "BTC-USDT"
-TIMEFRAMES = {"5m": 300_000, "15m": 900_000, "1h": 3_600_000}
+TIMEFRAMES = {"1m": 60_000, "5m": 300_000, "15m": 900_000, "1h": 3_600_000}
 STATE_FILE = "btc_trend_state.json"
 CHART_FILES = {tf: f"parfan_btc_{tf}.png" for tf in TIMEFRAMES}
 EMA_FAST, EMA_SLOW = 20, 50
@@ -288,8 +288,8 @@ def draw_chart(tf, result, output_path=None, test_mode=False):
     fig.patches.append(frame)
 
     now = datetime.now(LOCAL_TZ)
-    tf_label = {"5m": "5 MINUTOS (M5)", "15m": "15 MINUTOS (M15)",
-                "1h": "1 HORA (H1)"}[tf]
+    tf_label = {"1m": "1 MINUTO (M1)", "5m": "5 MINUTOS (M5)",
+                "15m": "15 MINUTOS (M15)", "1h": "1 HORA (H1)"}[tf]
     fig.text(0.50, 0.955, "BTC/USDT", ha="center", va="center",
              color="#f3f7fb", fontsize=27, fontweight="bold")
     fig.text(0.965, 0.963, now.strftime("%d %b %Y"),
@@ -488,7 +488,7 @@ def send_current_market_test_images():
         sent += 1
         time.sleep(1.1)
     print(
-        f"PRUEBA REAL COMPLETADA: {sent}/3 imágenes direccionales enviadas. "
+        f"PRUEBA REAL COMPLETADA: {sent}/{len(TIMEFRAMES)} imágenes direccionales enviadas. "
         "Las estructuras laterales o no confirmadas fueron desestimadas."
     )
 
