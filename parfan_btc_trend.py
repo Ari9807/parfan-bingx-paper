@@ -235,6 +235,9 @@ def has_directional_structure(result):
 def nearest_target(result):
     data = result["data"]
     price = data[-1]["close"]
+    if result.get("test_target"):
+        target, label = result["test_target"]
+        return target, "PRÓXIMA RESISTENCIA" if result["trend"] == "ALCISTA" else "PRÓXIMO SOPORTE"
     highs, lows = result["structure"]["highs"], result["structure"]["lows"]
     if result["trend"] == "ALCISTA":
         candidates = [p for _, p in highs if p > price]
@@ -261,9 +264,16 @@ def draw_chart(tf, result, output_path=None, test_mode=False):
     offset = chart_start
     lows = [v["low"] for v in data]
     highs = [v["high"] for v in data]
-    ymin, ymax = min(lows), max(highs)
     price = data[-1]["close"]
     target, target_label = nearest_target(result)
+    visible_levels = [min(lows), max(highs), price]
+    if target is not None:
+        visible_levels.append(float(target))
+    for event in (structure.get("last_bos"), structure.get("last_choch")):
+        if event:
+            visible_levels.append(float(event.get("origin_price", event.get("broken_level"))))
+            visible_levels.append(float(event.get("broken_level")))
+    ymin, ymax = min(visible_levels), max(visible_levels)
 
     # Lienzo vertical 3:4 con identidad visual premium de Parfan BTC.
     fig = plt.figure(figsize=(9, 12), facecolor="#02070d")
@@ -289,10 +299,6 @@ def draw_chart(tf, result, output_path=None, test_mode=False):
     fig.text(0.50, 0.910, "ANÁLISIS DE ESTRUCTURA",
              ha="center", va="center", color="#eaf7ff",
              fontsize=15, fontweight="bold")
-    if test_mode:
-        fig.text(0.50, 0.775, "PRUEBA SIMULADA — NO ES PRECIO EN VIVO",
-                 ha="center", va="center", color="#ffcf4a",
-                 fontsize=10, fontweight="bold")
     fig.text(0.50, 0.815, tf_label, ha="center", va="center",
              color="#ffffff", fontsize=20, fontweight="bold",
              bbox=dict(boxstyle="round,pad=0.55", fc="#061522",
@@ -427,94 +433,142 @@ def draw_chart(tf, result, output_path=None, test_mode=False):
     plt.close(fig)
 
 
+def _interpolate_test_path(anchors, count):
+    """Interpolación determinista entre puntos de giro para gráficos de demostración."""
+    values = [0.0] * count
+    for (i0, p0), (i1, p1) in zip(anchors, anchors[1:]):
+        span = max(1, i1 - i0)
+        for i in range(i0, i1 + 1):
+            ratio = (i - i0) / span
+            base = p0 + (p1 - p0) * ratio
+            # Ondulación pequeña y nula en los anclajes: evita una línea artificialmente recta.
+            import math
+            wave = 24.0 * math.sin(math.pi * ratio) * math.sin(i * 0.73)
+            values[i] = base + wave
+    for i in range(0, anchors[0][0]):
+        values[i] = anchors[0][1]
+    for i in range(anchors[-1][0] + 1, count):
+        values[i] = anchors[-1][1]
+    return values
+
+
 def make_synthetic_test_result(tf, direction):
-    """Genera velas sintéticas OHLC coherentes con pivotes y rupturas verificables."""
+    """Crea velas OHLC plausibles y anclajes estructurales que coinciden con mechas reales."""
     interval_ms = TIMEFRAMES[tf]
     now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
     bullish = direction == "ALCISTA"
-    origin_index, pivot_index = 75, 82
-    broken_level = 91600.0 if bullish else 98400.0
-    origin_price = 90780.0 if bullish else 99220.0
+    count = CHART_CANDLES
+
+    if bullish:
+        # Caída previa, rebote, máximo de referencia, mínimo del impulso,
+        # CHoCH confirmado y continuación alcista hasta resistencia.
+        anchors = [
+            (0, 45600.0), (10, 44500.0), (20, 43000.0), (26, 42800.0),
+            (34, 44000.0), (42, 46300.0), (48, 45500.0), (52, 44800.0),
+            (56, 45050.0), (60, 44400.0), (66, 43811.10), (70, 44300.0),
+            (75, 45130.0), (81, 45900.0), (88, 47000.0), (94, 47200.0),
+            (99, 47144.0)
+        ]
+        origin_index, pivot_index, break_index = 66, 56, 75
+        origin_price, broken_level = 43811.10, 45050.0
+        target = 47265.0
+        trend, bias, event_direction = "ALCISTA", "BULLISH", "ALCISTA"
+    else:
+        # Subida previa, suelo de referencia, máximo del impulso,
+        # CHoCH confirmado y continuación bajista hasta soporte.
+        anchors = [
+            (0, 42800.0), (10, 43900.0), (20, 45500.0), (30, 46300.0),
+            (38, 45500.0), (44, 45100.0), (50, 44750.0), (54, 44950.0),
+            (58, 45400.0), (62, 45800.0), (66, 46188.0), (70, 45600.0),
+            (75, 44880.0), (82, 44000.0), (90, 43000.0), (99, 42856.0)
+        ]
+        origin_index, pivot_index, break_index = 66, 54, 75
+        origin_price, broken_level = 46188.0, 44950.0
+        target = 42700.0
+        trend, bias, event_direction = "BAJISTA", "BEARISH", "BAJISTA"
+
+    closes = _interpolate_test_path(anchors, count)
     data = []
-
-    for i in range(CHART_CANDLES):
-        wave = 18.0 * __import__("math").sin(i * 0.55)
-        if bullish:
-            if i < origin_index:
-                close = 91000.0 + i * 1.5 + wave
-            elif i <= pivot_index:
-                close = 91100.0 + (i-origin_index) * 52.0
-            elif i < CHART_CANDLES - 1:
-                progress = (i-pivot_index)/(CHART_CANDLES-1-pivot_index)
-                close = 91464.0 - progress * 150.0 + wave
-            else:
-                close = 91860.0
-        else:
-            if i < origin_index:
-                close = 99000.0 - i * 1.5 + wave
-            elif i <= pivot_index:
-                close = 98880.0 - (i-origin_index) * 54.0
-            elif i < CHART_CANDLES - 1:
-                progress = (i-pivot_index)/(CHART_CANDLES-1-pivot_index)
-                close = 98502.0 + progress * 150.0 + wave
-            else:
-                close = 98140.0
-
-        open_price = close - (18.0 if i % 2 == 0 else -18.0)
-        high = max(open_price, close) + 32.0
-        low = min(open_price, close) - 32.0
+    for i, close in enumerate(closes):
+        open_price = close - (34.0 if i % 2 == 0 else -34.0)
+        high = max(open_price, close) + 58.0
+        low = min(open_price, close) - 58.0
         data.append({
-            "time": now_ms - (CHART_CANDLES - 1 - i) * interval_ms,
+            "time": now_ms - (count - 1 - i) * interval_ms,
             "open": open_price, "high": high, "low": low,
             "close": close, "volume": 1.0
         })
 
-    # Vela extrema del impulso: el punto de anclaje BOS coincide exactamente con su mecha.
+    # La mecha exacta del origen determina el nivel BOS.
+    # El pivote exacto determina el nivel CHoCH.
     if bullish:
-        data[origin_index].update({"open": 91050.0, "high": 91120.0,
-                                   "low": origin_price, "close": 91090.0})
-        data[pivot_index].update({"open": 91480.0, "high": broken_level,
-                                  "low": 91430.0, "close": 91560.0})
-        data[-1].update({"open": 91820.0, "high": 91900.0,
-                         "low": 91740.0, "close": 91860.0})
-        bias, trend, event_direction = "BULLISH", "ALCISTA", "ALCISTA"
-        target_levels = (93000.0, 90000.0)
+        data[origin_index].update({
+            "open": 43920.0, "high": 43960.0,
+            "low": origin_price, "close": 43900.0
+        })
+        data[pivot_index].update({
+            "open": 44970.0, "high": broken_level,
+            "low": 44920.0, "close": 44995.0
+        })
+        data[break_index].update({
+            "open": 44950.0, "high": 45200.0,
+            "low": 44900.0, "close": 45130.0
+        })
+        data[-1].update({
+            "open": 47080.0, "high": 47200.0,
+            "low": 47050.0, "close": 47144.0
+        })
+        highs = [(94, target)]
+        lows = [(origin_index, origin_price)]
     else:
-        data[origin_index].update({"open": 99180.0, "high": origin_price,
-                                   "low": 99090.0, "close": 99120.0})
-        data[pivot_index].update({"open": 98520.0, "high": 98560.0,
-                                  "low": broken_level, "close": 98460.0})
-        data[-1].update({"open": 98180.0, "high": 98200.0,
-                         "low": 98080.0, "close": 98140.0})
-        bias, trend, event_direction = "BEARISH", "BAJISTA", "BAJISTA"
-        target_levels = (100000.0, 97000.0)
+        data[origin_index].update({
+            "open": 46120.0, "high": origin_price,
+            "low": 46050.0, "close": 46090.0
+        })
+        data[pivot_index].update({
+            "open": 45020.0, "high": 45080.0,
+            "low": broken_level, "close": 45000.0
+        })
+        data[break_index].update({
+            "open": 45020.0, "high": 45070.0,
+            "low": 44780.0, "close": 44880.0
+        })
+        data[-1].update({
+            "open": 42920.0, "high": 42980.0,
+            "low": 42790.0, "close": 42856.0
+        })
+        highs = [(origin_index, origin_price)]
+        lows = [(94, target)]
 
-    # Verificaciones de consistencia: mecha de origen, pivote roto y cierre de confirmación.
-    origin_candle = data[origin_index]
-    pivot_candle = data[pivot_index]
-    break_candle = data[-1]
-    assert origin_candle["low"] == origin_price if bullish else origin_candle["high"] == origin_price
-    assert pivot_candle["high"] == broken_level if bullish else pivot_candle["low"] == broken_level
-    assert break_candle["close"] > broken_level if bullish else break_candle["close"] < broken_level
+    # Validación OHLC y comprobación de que el CHoCH ocurre antes de las últimas velas.
     for candle in data:
         assert candle["low"] <= min(candle["open"], candle["close"])
         assert candle["high"] >= max(candle["open"], candle["close"])
+    assert data[origin_index]["low" if bullish else "high"] == origin_price
+    assert data[pivot_index]["high" if bullish else "low"] == broken_level
+    assert (data[break_index]["close"] > broken_level if bullish
+            else data[break_index]["close"] < broken_level)
+    assert break_index < count - 1
+    assert (data[-1]["close"] > broken_level if bullish
+            else data[-1]["close"] < broken_level)
 
     event = {
         "type": "CHoCH", "direction": event_direction,
-        "broken_level": broken_level, "origin_index": origin_index,
-        "origin_price": origin_price, "pivot_index": pivot_index,
-        "break_index": len(data) - 1, "time": data[-1]["time"]
+        "broken_level": broken_level,
+        "origin_index": origin_index, "origin_price": origin_price,
+        "pivot_index": pivot_index, "break_index": break_index,
+        "time": data[break_index]["time"]
     }
     structure = {
-        "bias": bias, "highs": [], "lows": [],
+        "bias": bias, "highs": highs, "lows": lows,
         "last_bos": None, "last_choch": event, "event": event
     }
     return {
         "data": data, "trend": trend, "ema20": [], "ema50": [],
         "structure": structure, "candle_time": data[-1]["time"],
-        "test_target": target_levels
+        "test_target": (target, "PRÓXIMA RESISTENCIA" if bullish else "PRÓXIMO SOPORTE")
     }
+
 
 
 def send_six_directional_test_images():
@@ -526,9 +580,9 @@ def send_six_directional_test_images():
             filename = f"parfan_test_{direction.lower()}_{tf}.png"
             draw_chart(tf, result, output_path=filename, test_mode=True)
             caption = (
-                f"PRUEBA VISUAL SIMULADA — BTC/USDT — {tf.upper()} — {direction}\\n"
-                "BOS: origen del impulso | CHoCH: nivel y vela de ruptura\\n"
-                "Datos sintéticos. No representa mercado en vivo ni genera operaciones."
+                f"PRUEBA VISUAL — BTC/USDT — {tf.upper()} — {direction}\n"
+                "Diseño de referencia Parfan BTC | BOS desde mecha de origen\n"
+                "CHoCH termina en la vela de ruptura. Datos simulados; no son señales reales."
             )
             send_telegram_photo(filename, caption)
             print(f"PRUEBA enviada: {direction} {tf}")
