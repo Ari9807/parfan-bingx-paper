@@ -53,7 +53,8 @@
         "level": 46879.5,
         "close": 46905.2
       },
-      "updated_at": "2026-12-20T21:14:19.880951+00:00"
+      "smc_initialized": true,
+      "updated_at": "2026-12-20T21:14:44.150548+00:00"
     },
     "M5": {
       "trend": "BAJISTA",
@@ -108,7 +109,8 @@
         "level": 46823.2,
         "close": 46821.6
       },
-      "updated_at": "2026-12-20T21:14:19.880979+00:00"
+      "smc_initialized": true,
+      "updated_at": "2026-12-20T21:14:44.150582+00:00"
     },
     "M15": {
       "trend": "BAJISTA",
@@ -163,7 +165,8 @@
         "level": 46644.3,
         "close": 46568.1
       },
-      "updated_at": "2026-12-20T21:14:19.880985+00:00"
+      "smc_initialized": true,
+      "updated_at": "2026-12-20T21:14:44.150586+00:00"
     },
     "H1": {
       "trend": "BAJISTA",
@@ -218,7 +221,8 @@
         "level": 45068.2,
         "close": 45351.7
       },
-      "updated_at": "2026-12-20T21:14:19.880987+00:00"
+      "smc_initialized": true,
+      "updated_at": "2026-12-20T21:14:44.150588+00:00"
     }
   }
 }
