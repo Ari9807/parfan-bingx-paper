@@ -144,31 +144,41 @@ def draw(data, state, label, interval):
         ax.add_patch(Rectangle((j-.27, bottom), .54, height,
                      facecolor="#050505", edgecolor=c, linewidth=1.0, zorder=4))
 
-    ev = state["event"]
-    if ev:
-        bos_color = "#ff6675" if ev["direction"] == "BAJISTA" else "#26c6da"
-        ch_color = "#65d98b" if ev["direction"] == "BAJISTA" else "#ff9b55"
-        # CHoCH en el nivel de ruptura, segmento corto hasta la vela que confirma.
-        bx = ev["break_index"] - offset
+    ev = state['event']
+    if interval == '15m':
+        # M15: dibujar toda la secuencia BOS/CHoCH visible, como en TradingView.
+        for item in state.get('events', []):
+            px = item['pivot_index'] - offset
+            bx = item['break_index'] - offset
+            if bx < 0 or px >= len(view):
+                continue
+            x0 = max(0, px)
+            x1 = min(len(view)-1, bx)
+            color = '#65d98b' if item['type'] == 'CHoCH' else '#ff6675'
+            ax.plot([x0, x1], [item['level'], item['level']], color=color, lw=1.55, zorder=5)
+            ax.annotate(item['type'], xy=(x1, item['level']), xytext=(-2, 5),
+                        textcoords='offset points', color=color, fontsize=10,
+                        weight='bold', ha='right', va='bottom',
+                        bbox=dict(fc='#050505', ec='none', alpha=.92, pad=1), zorder=7)
+    elif ev:
+        bos_color = '#ff6675' if ev['direction'] == 'BAJISTA' else '#26c6da'
+        ch_color = '#65d98b' if ev['direction'] == 'BAJISTA' else '#ff9b55'
+        bx = ev['break_index'] - offset
         if 0 <= bx < len(view):
-            ch_y = ev["level"]
+            ch_y = ev['level']
             x0 = max(0, bx-9)
             ax.plot([x0, bx], [ch_y, ch_y], color=ch_color, lw=1.5, zorder=5)
-            ax.annotate("CHoCH", xy=(x0, ch_y), xytext=(2, 5),
-                        textcoords="offset points", color=ch_color,
-                        fontsize=11, weight="bold", ha="left", va="bottom",
-                        bbox=dict(fc="#050505", ec="none", alpha=.9, pad=1), zorder=7)
-
-        # BOS/invalidation desde la mecha inicial del impulso hasta el borde derecho.
-        sx = max(0, ev["bos_index"] - offset)
-        bos_y = ev["bos_level"]
-        ax.plot([sx, len(view)-.1], [bos_y, bos_y], color=bos_color,
-                lw=1.6, zorder=5)
-        ax.annotate("BOS", xy=(len(view)-1, bos_y), xytext=(-3, 5),
-                    textcoords="offset points", color=bos_color,
-                    fontsize=11, weight="bold", ha="right", va="bottom",
-                    bbox=dict(fc="#050505", ec="none", alpha=.92, pad=1), zorder=7)
-
+            ax.annotate('CHoCH', xy=(x0, ch_y), xytext=(2, 5),
+                        textcoords='offset points', color=ch_color, fontsize=11,
+                        weight='bold', ha='left', va='bottom',
+                        bbox=dict(fc='#050505', ec='none', alpha=.9, pad=1), zorder=7)
+        sx = max(0, ev['bos_index'] - offset)
+        bos_y = ev['bos_level']
+        ax.plot([sx, len(view)-.1], [bos_y, bos_y], color=bos_color, lw=1.6, zorder=5)
+        ax.annotate('BOS', xy=(len(view)-1, bos_y), xytext=(-3, 5),
+                    textcoords='offset points', color=bos_color, fontsize=11,
+                    weight='bold', ha='right', va='bottom',
+                    bbox=dict(fc='#050505', ec='none', alpha=.92, pad=1), zorder=7)
     # Línea de precio actual sutil, sin etiqueta flotante sobre las velas.
     ax.axhline(data[-1]["close"], color="#d0d0d0", lw=.65, alpha=.55, ls=(0, (2, 3)))
     ax.set_xlim(-1, len(view))
@@ -191,7 +201,7 @@ def draw(data, state, label, interval):
     ax.spines["right"].set_linewidth(.8)
 
     # El precio exacto del BOS queda destacado junto a la escala, sin apretar los ticks.
-    if ev:
+    if ev and interval != '15m':
         ax.annotate(f"{ev['bos_level']:,.1f}",
                     xy=(1.0, ev["bos_level"]), xycoords=("axes fraction", "data"),
                     xytext=(12, 0), textcoords="offset points",
@@ -234,7 +244,7 @@ def send_photo(filename, caption):
 def process(interval, config, forced):
     label = config["label"]
     data = fetch(interval, config["ms"])
-    state = analyze(data)
+    state = analyze_m15(data) if interval == '15m' else analyze(data)
     state_file = f"parfan_{label.lower()}_state.json"
     try:
         with open(state_file, encoding="utf-8") as f: old = json.load(f)
