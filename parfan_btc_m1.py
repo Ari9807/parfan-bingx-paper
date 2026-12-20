@@ -12,6 +12,7 @@ SYMBOL = "BTC-USDT"
 TZ = timezone(timedelta(hours=-3))
 LEFT = RIGHT = 2
 CANDLES = 90
+H1_CANDLES = 200
 TIMEFRAMES = {"1m": {"label": "M1", "ms": 60_000, "limit": 250}, "5m": {"label": "M5", "ms": 300_000, "limit": 250}, "15m": {"label": "M15", "ms": 900_000, "limit": 250}, "1h": {"label": "H1", "ms": 3_600_000, "limit": 1000}}
 
 def fetch(interval, interval_ms, limit=250):
@@ -187,7 +188,8 @@ def analyze_h1(data):
 def draw(data, state, label, interval):
     # Estética inspirada en TradingView móvil: fondo negro, velas finas cyan/rojo,
     # escala derecha amplia y niveles estructurales discretos y legibles.
-    view = data[-CANDLES:]
+    visible_count = H1_CANDLES if interval == '1h' else CANDLES
+    view = data[-visible_count:]
     offset = len(data) - len(view)
     fig = plt.figure(figsize=(9, 16), facecolor="#000000")
     ax = fig.add_axes([.045, .105, .79, .79])
@@ -363,7 +365,11 @@ def send_photo(filename, caption):
 def process(interval, config, forced):
     label = config["label"]
     data = fetch(interval, config["ms"], config.get("limit", 250))
-    if interval == "1h": state = analyze_h1(data)
+    if interval == "1h":
+        # Para H1, detectar y dibujar BOS/CHoCH dentro de la misma ventana
+        # estructural de las últimas 200 velas cerradas.
+        data = data[-H1_CANDLES:]
+        state = analyze_h1(data)
     elif interval == '15m': state = analyze_m15(data)
     else: state = analyze(data)
     state_file = f"parfan_{label.lower()}_state.json"
@@ -386,7 +392,7 @@ def process(interval, config, forced):
         elif interval == "1h":
             target = state.get("target")
             target_line = f"Próximo nivel: {target[1]:,.2f}" if target else "Próximo nivel: no identificado"
-            caption = (f"PARFAN BTC H1 · ESTRUCTURA {state['bias']} · 999 velas cerradas\n"
+            caption = (f"PARFAN BTC H1 · ESTRUCTURA {state['bias']} · últimas 200 velas\n"
                        f"Precio: {data[-1]['close']:,.2f}\n{target_line}")
         elif interval == '15m':
             caption = (f"PARFAN BTC {label} · ESTRUCTURA {state['bias']}\n"
