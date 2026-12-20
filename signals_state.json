@@ -15,12 +15,9 @@
     "stage": 0
   },
   "DOGE-USDT_sequence": {
-    "stage": 1,
+    "stage": 2,
     "side": "SHORT",
-    "h1_close_ms": 1797663600000,
-    "last_m5_checked_ms": 1797771300000,
-    "threshold_5m": 75.0,
-    "rsi1h": 75.04243332794947
+    "signal_time_ms": 1797772200000
   },
   "SOL-USDT_sequence": {
     "stage": 0
@@ -44,7 +41,7 @@
     "stage": 1,
     "side": "SHORT",
     "h1_close_ms": 1797753600000,
-    "last_m5_checked_ms": 1797771300000,
+    "last_m5_checked_ms": 1797774000000,
     "threshold_5m": 75.0,
     "rsi1h": 78.38309519375514
   }
