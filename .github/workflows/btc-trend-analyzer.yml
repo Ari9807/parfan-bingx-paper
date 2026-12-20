@@ -1,6 +1,10 @@
 name: BTC Trend Analyzer Telegram
 
 on:
+  push:
+    paths:
+      - 'btc_trend_analyzer.py'
+      - '.github/workflows/btc-trend-analyzer.yml'
   schedule:
     - cron: "*/5 * * * *"
   workflow_dispatch:
