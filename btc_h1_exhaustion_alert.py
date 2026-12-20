@@ -103,6 +103,11 @@ def main():
     except (OSError,ValueError): last=None
     with open(STATE,"w") as f: json.dump({"last_closed_candle":candle},f)
     print("H1 closed candle",candle,"MACD",a["cross"],"RSI",a["rsi"],"signal",a["side"])
+    if os.environ.get("TEST_MODE") == "true":
+        a["side"] = "TEST"
+        chart(d,a)
+        send("PRUEBA VISUAL · BTC/USDT · H1\\nImagen de prueba del sistema. Los indicadores reflejan datos recientes, pero la etiqueta TEST no es una señal operativa.\\nMACD: "+a["cross"]+" · RSI(14): %.1f\\nNo entrar: esperar siempre confirmación BOS/CHoCH en M5 o M1." % a["rsi"])
+        return
     if last==candle or not a["side"]: return
     chart(d,a)
     phase="agotamiento comprador" if a["side"]=="SHORT" else "agotamiento vendedor"
