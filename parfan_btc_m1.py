@@ -146,8 +146,13 @@ def draw(data, state, label, interval):
 
     ev = state['event']
     if interval == '15m':
-        # M15: dibujar toda la secuencia BOS/CHoCH visible, como en TradingView.
-        for item in state.get('events', []):
+        # M15: mostrar solamente el CHoCH y el BOS más recientes.
+        events = state.get('events', [])
+        latest_by_type = {}
+        for item in events:
+            latest_by_type[item['type']] = item
+        selected = [latest_by_type[k] for k in ('CHoCH', 'BOS') if k in latest_by_type]
+        for item in selected:
             px = item['pivot_index'] - offset
             bx = item['break_index'] - offset
             if bx < 0 or px >= len(view):
@@ -155,11 +160,11 @@ def draw(data, state, label, interval):
             x0 = max(0, px)
             x1 = min(len(view)-1, bx)
             color = '#65d98b' if item['type'] == 'CHoCH' else '#ff6675'
-            ax.plot([x0, x1], [item['level'], item['level']], color=color, lw=1.55, zorder=5)
-            ax.annotate(item['type'], xy=(x1, item['level']), xytext=(-2, 5),
-                        textcoords='offset points', color=color, fontsize=10,
+            ax.plot([x0, x1], [item['level'], item['level']], color=color, lw=1.8, zorder=5)
+            ax.annotate(item['type'], xy=(x1, item['level']), xytext=(-2, 6),
+                        textcoords='offset points', color=color, fontsize=12,
                         weight='bold', ha='right', va='bottom',
-                        bbox=dict(fc='#050505', ec='none', alpha=.92, pad=1), zorder=7)
+                        bbox=dict(fc='#050505', ec='none', alpha=.94, pad=1.2), zorder=7)
     elif ev:
         bos_color = '#ff6675' if ev['direction'] == 'BAJISTA' else '#26c6da'
         ch_color = '#65d98b' if ev['direction'] == 'BAJISTA' else '#ff9b55'
@@ -257,6 +262,10 @@ def process(interval, config, forced):
         filename = draw(data, state, label, interval)
         if forced:
             caption = f"PARFAN BTC {label} · PRUEBA DE IMAGEN\n{state['bias']} · Precio: {data[-1]['close']:,.2f}"
+        elif interval == '15m':
+            caption = (f"PARFAN BTC {label} · ESTRUCTURA {state['bias']}\n"
+                       f"Precio: {data[-1]['close']:,.2f}\n"
+                       f"Último evento: {ev['type']} {ev['direction']} · Nivel: {ev['level']:,.2f}")
         else:
             caption = (f"PARFAN BTC {label} · {ev['type']} {ev['direction']}\n"
                        f"Precio: {data[-1]['close']:,.2f}\nNivel CHoCH: {ev['level']:,.2f}\n"
