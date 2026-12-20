@@ -428,48 +428,82 @@ def draw_chart(tf, result, output_path=None, test_mode=False):
 
 
 def make_synthetic_test_result(tf, direction):
-    """Construye un escenario gráfico sintético; nunca consulta ni usa el precio real."""
+    """Genera una estructura simulada coherente: los niveles coinciden con mechas reales."""
     interval_ms = TIMEFRAMES[tf]
     now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
-    data = []
     bullish = direction == "ALCISTA"
+    data = []
+    origin_index, pivot_index = 75, 82
+    broken_level = 91600.0 if bullish else 98400.0
+    origin_price = 90780.0 if bullish else 99220.0
+
+    # Tres fases: impulso desde el origen, retroceso sin romper el pivote,
+    # y ruptura final confirmada. Así CHoCH no queda dibujado antes de tiempo.
+    closes = []
     for i in range(CHART_CANDLES):
-        wave = 190.0 * __import__("math").sin(i * 0.47)
         if bullish:
-            close = 91000.0 + i * 8.0 + wave
+            if i < origin_index:
+                close = 91000.0 + i * 2.2 + 35.0 * __import__("math").sin(i * 0.42)
+            elif i == origin_index:
+                close = 91100.0
+            elif i <= pivot_index:
+                close = 91100.0 + (i-origin_index) * 52.0
+            elif i < CHART_CANDLES - 1:
+                progress = (i-pivot_index)/(CHART_CANDLES-1-pivot_index)
+                close = 91464.0 - progress * 150.0 + 18.0 * __import__("math").sin(i * 0.55)
+            else:
+                close = 91860.0
         else:
-            close = 99000.0 - i * 8.0 + wave
-        open_price = close - (24.0 if i % 2 == 0 else -24.0)
-        high = max(open_price, close) + 55.0
-        low = min(open_price, close) - 55.0
+            if i < origin_index:
+                close = 99000.0 - i * 2.2 + 35.0 * __import__("math").sin(i * 0.42)
+            elif i == origin_index:
+                close = 98880.0
+            elif i <= pivot_index:
+                close = 98880.0 - (i-origin_index) * 54.0
+            elif i < CHART_CANDLES - 1:
+                progress = (i-pivot_index)/(CHART_CANDLES-1-pivot_index)
+                close = 98502.0 + progress * 150.0 + 18.0 * __import__("math").sin(i * 0.55)
+            else:
+                close = 98140.0
+        closes.append(close)
+
+    for i, close in enumerate(closes):
+        open_price = close - (18.0 if i % 2 == 0 else -18.0)
+        high = max(open_price, close) + 32.0
+        low = min(open_price, close) - 32.0
         data.append({
             "time": now_ms - (CHART_CANDLES - 1 - i) * interval_ms,
             "open": open_price, "high": high, "low": low,
             "close": close, "volume": 1.0
         })
 
+    # Anclar los dos niveles exactamente a las mechas de sus velas pivote.
     if bullish:
-        # Ruptura alcista confirmada de un máximo previo; BOS nace en el mínimo del impulso.
-        broken_level, origin_price = 91600.0, 90780.0
-        data[-1]["close"] = max(data[-1]["close"], broken_level + 260.0)
-        data[-1]["high"] = max(data[-1]["high"], data[-1]["close"] + 55.0)
+        data[origin_index]["low"] = origin_price
+        data[origin_index]["open"] = max(data[origin_index]["open"], origin_price + 45.0)
+        data[origin_index]["close"] = max(data[origin_index]["close"], origin_price + 65.0)
+        data[pivot_index]["high"] = broken_level
+        data[pivot_index]["open"] = min(data[pivot_index]["open"], broken_level - 45.0)
+        data[pivot_index]["close"] = min(data[pivot_index]["close"], broken_level - 25.0)
+        data[-1]["close"] = 91860.0
+        data[-1]["high"] = 91900.0
+        data[-1]["low"] = min(data[-1]["low"], data[-1]["open"] - 20.0)
         bias, trend = "BULLISH", "ALCISTA"
-        highs = [(82, broken_level), (94, 92400.0), (97, 92700.0)]
-        lows = [(75, origin_price), (88, 91300.0)]
-        origin_index, pivot_index = 75, 82
-        target_levels = (93000.0, 90000.0)
         event_direction = "ALCISTA"
+        target_levels = (93000.0, 90000.0)
     else:
-        # Ruptura bajista confirmada de un mínimo previo; BOS nace en el máximo del impulso.
-        broken_level, origin_price = 98400.0, 99220.0
-        data[-1]["close"] = min(data[-1]["close"], broken_level - 260.0)
-        data[-1]["low"] = min(data[-1]["low"], data[-1]["close"] - 55.0)
+        data[origin_index]["high"] = origin_price
+        data[origin_index]["open"] = min(data[origin_index]["open"], origin_price - 45.0)
+        data[origin_index]["close"] = min(data[origin_index]["close"], origin_price - 65.0)
+        data[pivot_index]["low"] = broken_level
+        data[pivot_index]["open"] = max(data[pivot_index]["open"], broken_level + 45.0)
+        data[pivot_index]["close"] = max(data[pivot_index]["close"], broken_level + 25.0)
+        data[-1]["close"] = 98140.0
+        data[-1]["low"] = 98080.0
+        data[-1]["high"] = max(data[-1]["high"], data[-1]["open"] + 20.0)
         bias, trend = "BEARISH", "BAJISTA"
-        highs = [(75, origin_price), (88, 98600.0)]
-        lows = [(82, broken_level), (94, 97800.0), (97, 97500.0)]
-        origin_index, pivot_index = 75, 82
-        target_levels = (100000.0, 97000.0)
         event_direction = "BAJISTA"
+        target_levels = (100000.0, 97000.0)
 
     event = {
         "type": "CHoCH", "direction": event_direction,
@@ -478,7 +512,7 @@ def make_synthetic_test_result(tf, direction):
         "break_index": len(data) - 1, "time": data[-1]["time"]
     }
     structure = {
-        "bias": bias, "highs": highs, "lows": lows,
+        "bias": bias, "highs": [], "lows": [],
         "last_bos": None, "last_choch": event, "event": event
     }
     return {
