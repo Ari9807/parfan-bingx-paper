@@ -488,14 +488,12 @@ def analyze(tf, interval_ms):
     e20, e50 = ema(closes, EMA_FAST), ema(closes, EMA_SLOW)
     slope = ((e20[-1] / e20[-6]) - 1) * 100 if e20[-6] else 0
     adx_value = adx(data)
-    # La dirección visible se determina por la última estructura confirmada,
-    # no por EMA/ADX: la salida visible siempre es alcista o bajista.
-    # H1 empareja el CHoCH de cambio de régimen con un BOS posterior.
-    # M1, M5 y M15 conservan exactamente el comportamiento anterior.
-    # H1 usa swings protegidos para no confundir retrocesos internos con cambio de tendencia.
-    # M1/M5/M15 conservan la lógica existente sin modificaciones.
+    # La dirección visible se determina por la estructura confirmada.
+    # M1 y M5 comparten el criterio visual aprobado: CHoCH corto de vela a vela
+    # y BOS anclado al mínimo/máximo protegido en el origen del impulso.
+    # H1 conserva su analizador de swings protegidos; M15 mantiene su lógica actual.
     structure = (structure_analysis_h1(data) if tf == "1h" else
-        structure_analysis_m1(data) if tf == "1m" else
+        structure_analysis_m1(data) if tf in ("1m", "5m") else
         structure_analysis(data))
     trend = {"BULLISH": "ALCISTA", "BEARISH": "BAJISTA"}.get(
         structure.get("bias")
@@ -631,14 +629,14 @@ def draw_chart(tf, result, output_path=None, test_mode=False):
 
     # Dibujar SIEMPRE los últimos BOS y CHoCH por separado, aunque la
     # tendencia EMA/ADX general esté lateral o ambos eventos tengan direcciones distintas.
-    # En H1, el BOS mostrado es el origen del impulso asociado al CHoCH.
+    # En M1, M5 y H1, el BOS mostrado es el origen del impulso asociado al CHoCH.
     # No se toma un BOS posterior independiente ni uno del régimen anterior.
-    bos_to_draw = choch if tf in ("1m", "1h") and choch else bos
+    bos_to_draw = choch if tf in ("1m", "5m", "1h") and choch else bos
     if bos_to_draw:
         oi = bos_to_draw.get("origin_index")
         oy = float(bos_to_draw["origin_price"])
         if oi is not None and offset <= oi < len(data_all):
-            direction = choch["direction"] if tf in ("1m", "1h") and choch else bos_to_draw["direction"]
+            direction = choch["direction"] if tf in ("1m", "5m", "1h") and choch else bos_to_draw["direction"]
             bullish = direction == "ALCISTA"
             plotted.append(("bos", f"BOS {direction}", oi-offset,
                             len(data) + 1.0, oy,
@@ -655,7 +653,7 @@ def draw_chart(tf, result, output_path=None, test_mode=False):
                             ci-offset, bi-offset, cy,
                             "#19e6df" if bullish else "#ff4655", choch["direction"]))
 
-    # BOS se extiende hacia el eje de precios; CHoCH termina en la vela de ruptura.
+    # BOS se extiende hasta el extremo derecho; CHoCH queda corto entre pivote y vela de ruptura.
     for key, label, x0, x1, level, color, direction in plotted:
         ax.plot([x0, x1], [level, level], color=color,
                 linewidth=2.2, linestyle=(0, (5, 3)) if key == "choch" else "-",
