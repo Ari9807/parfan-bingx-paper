@@ -255,6 +255,120 @@ def structure_analysis(data, reset_bos_on_choch=False, origin_before_broken_pivo
 
 
 
+
+def structure_analysis_m1(data):
+    """M1: CHoCH corto entre pivote roto y vela de ruptura; BOS en origen protegido.
+
+    La dirección previa se infiere por secuencia de swings (LH+LL o HH+HL).
+    Un CHoCH alcista requiere cierre por encima del último máximo descendente.
+    Su BOS asociado queda anclado al último mínimo pivotado anterior a ese máximo.
+    El régimen alcista solo se invalida con cierre por debajo del mínimo protegido.
+    """
+    highs, lows = find_pivots(data)
+    high_map = {i: p for i, p in highs}
+    low_map = {i: p for i, p in lows}
+    confirmed_highs, confirmed_lows = [], []
+    active_high = active_low = None
+    used_highs, used_lows = set(), set()
+    bias = "NEUTRAL"
+    protected_low = protected_high = None
+    last_bos = last_choch = None
+
+    def last_before(pivots, index):
+        return max((p for p in pivots if p[0] < index),
+                   key=lambda p: p[0], default=None)
+
+    for i, candle in enumerate(data):
+        confirmed_index = i - PIVOT_RIGHT
+        if confirmed_index in high_map:
+            active_high = (confirmed_index, high_map[confirmed_index])
+            confirmed_highs.append(active_high)
+        if confirmed_index in low_map:
+            active_low = (confirmed_index, low_map[confirmed_index])
+            confirmed_lows.append(active_low)
+
+        # Reconocer el sesgo previo a partir de dos swings confirmados.
+        if bias == "NEUTRAL" and len(confirmed_highs) >= 2 and len(confirmed_lows) >= 2:
+            lower_highs = confirmed_highs[-1][1] < confirmed_highs[-2][1]
+            lower_lows = confirmed_lows[-1][1] < confirmed_lows[-2][1]
+            higher_highs = confirmed_highs[-1][1] > confirmed_highs[-2][1]
+            higher_lows = confirmed_lows[-1][1] > confirmed_lows[-2][1]
+            if lower_highs and lower_lows:
+                bias = "BEARISH"
+            elif higher_highs and higher_lows:
+                bias = "BULLISH"
+                protected_low = confirmed_lows[-1]
+
+        close = candle["close"]
+
+        if bias == "BEARISH":
+            # La ruptura del último LH confirmado es el CHoCH alcista.
+            if active_high and active_high[0] not in used_highs and close > active_high[1]:
+                pivot_i, broken_level = active_high
+                origin = last_before(lows, pivot_i)
+                last_choch = {"type":"CHoCH","direction":"ALCISTA",
+                    "broken_level":broken_level,
+                    "origin_index":origin[0] if origin else max(0,i-1),
+                    "origin_price":origin[1] if origin else data[max(0,i-1)]["low"],
+                    "pivot_index":pivot_i,"break_index":i,"time":candle["time"]}
+                protected_low = origin
+                last_bos = None
+                bias = "BULLISH"
+                used_highs.add(pivot_i)
+                continue
+
+        elif bias == "BULLISH":
+            # Solo perder el mínimo protegido invalida la estructura alcista.
+            if protected_low and close < protected_low[1]:
+                pivot_i, broken_level = protected_low
+                origin = last_before(highs, pivot_i)
+                last_choch = {"type":"CHoCH","direction":"BAJISTA",
+                    "broken_level":broken_level,
+                    "origin_index":origin[0] if origin else max(0,i-1),
+                    "origin_price":origin[1] if origin else data[max(0,i-1)]["high"],
+                    "pivot_index":pivot_i,"break_index":i,"time":candle["time"]}
+                protected_high = origin
+                last_bos = None
+                bias = "BEARISH"
+                used_lows.add(pivot_i)
+                continue
+
+            # Continuación alcista: actualizar el mínimo protegido con el
+            # último swing low anterior al máximo que acaba de romperse.
+            if active_high and active_high[0] not in used_highs and close > active_high[1]:
+                pivot_i, broken_level = active_high
+                origin = last_before(lows, pivot_i)
+                if origin:
+                    protected_low = origin
+                last_bos = {"type":"BOS","direction":"ALCISTA",
+                    "broken_level":broken_level,
+                    "origin_index":origin[0] if origin else max(0,i-1),
+                    "origin_price":origin[1] if origin else data[max(0,i-1)]["low"],
+                    "pivot_index":pivot_i,"break_index":i,"time":candle["time"]}
+                used_highs.add(pivot_i)
+
+        # La transición bajista de vuelta a alcista también se valida por
+        # ruptura del máximo protegido, no por un movimiento interno.
+        elif bias == "BEARISH" and protected_high and close > protected_high[1]:
+            pivot_i, broken_level = protected_high
+            origin = last_before(lows, pivot_i)
+            last_choch = {"type":"CHoCH","direction":"ALCISTA",
+                "broken_level":broken_level,
+                "origin_index":origin[0] if origin else max(0,i-1),
+                "origin_price":origin[1] if origin else data[max(0,i-1)]["low"],
+                "pivot_index":pivot_i,"break_index":i,"time":candle["time"]}
+            protected_low = origin
+            last_bos = None
+            bias = "BULLISH"
+            used_highs.add(pivot_i)
+
+    latest_event = None
+    for candidate in (last_bos, last_choch):
+        if candidate and candidate["break_index"] == len(data) - 1:
+            latest_event = candidate
+    return {"bias":bias,"highs":highs,"lows":lows,
+            "last_bos":last_bos,"last_choch":last_choch,"event":latest_event}
+
 def structure_analysis_h1(data):
     """H1 con swings protegidos: los retrocesos internos no generan CHoCH.
 
@@ -381,7 +495,8 @@ def analyze(tf, interval_ms):
     # H1 usa swings protegidos para no confundir retrocesos internos con cambio de tendencia.
     # M1/M5/M15 conservan la lógica existente sin modificaciones.
     structure = (structure_analysis_h1(data) if tf == "1h" else
-        structure_analysis(data, origin_before_broken_pivot=(tf == "1m")))
+        structure_analysis_m1(data) if tf == "1m" else
+        structure_analysis(data))
     trend = {"BULLISH": "ALCISTA", "BEARISH": "BAJISTA"}.get(
         structure.get("bias")
     )
