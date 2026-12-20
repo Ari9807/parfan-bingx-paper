@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 BASE="https://open-api.bingx.com/openApi/swap/v3/quote/klines"
 TFS={"M1":("1m",60000),"M5":("5m",300000),"M15":("15m",900000),"H1":("1h",3600000)}
 STATE=Path("btc_trend_state.json")
+SNAPSHOT_FLAG=Path("btc_trend_send_snapshot.flag")
 TOKEN=os.environ["TELEGRAM_BOT_TOKEN"]; CHAT=os.environ["TELEGRAM_CHAT_ID"]
 
 def get(url):
@@ -121,10 +122,20 @@ def main():
     state={"timeframes":{tf:{**r,"trend":r["trend"],"updated_at":datetime.now(timezone.utc).isoformat()} for tf,r in results.items()}}
     STATE.write_text(json.dumps(state,indent=2)+"\n")
     for tf,r in results.items(): print(tf,r)
-    if changed:
+    snapshot = SNAPSHOT_FLAG.exists()
+    if changed or snapshot:
         render(results)
-        send_photo(Path("btc_trend_alert.jpg"),"BTC/USDT — CAMBIO DE TENDENCIA CONFIRMADO\n"+"\n".join(changed)+"\nConfirmado por cierre de vela; no por mecha.")
-        print("Alerta enviada a Telegram.")
+        lines = ["BTC/USDT — " + ("ACTUALIZACIÓN DE TENDENCIAS" if snapshot else "CAMBIO DE TENDENCIA CONFIRMADO")]
+        for tf in ("M1","M5","M15","H1"):
+            r = results[tf]
+            level = "N/D" if r["level"] is None else format(r["level"], ",.1f")
+            lines.append("{}: {} | nivel de ruptura: {} | último cierre: {}".format(tf, r["trend"], level, format(r["close"], ",.1f")))
+        if changed and not snapshot:
+            lines.extend(changed)
+        lines.append("Datos calculados con velas cerradas; las mechas no confirman rupturas.")
+        send_photo(Path("btc_trend_alert.jpg"),"\n".join(lines))
+        SNAPSHOT_FLAG.unlink(missing_ok=True)
+        print("Imagen actualizada enviada a Telegram.")
     else: print("Sin cambios confirmados; no se envía alerta.")
 
 if __name__=="__main__": main()
