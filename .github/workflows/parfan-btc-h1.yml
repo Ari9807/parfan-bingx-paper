@@ -1,0 +1,35 @@
+name: Parfan BTC H1 prueba independiente
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "parfan_btc_h1.py"
+      - ".github/workflows/parfan-btc-h1.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: parfan-btc-h1-test
+  cancel-in-progress: false
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Instalar dependencias
+        run: pip install "matplotlib>=3.8,<4"
+      - name: Generar y enviar prueba H1 a Telegram
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python parfan_btc_h1.py
