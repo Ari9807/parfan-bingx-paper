@@ -118,45 +118,71 @@ def analyze_m15(data):
     return {'bias': bias, 'event': events[-1] if events else None, 'events': events}
 
 def analyze_h1(data):
-    """Clasifica H1 a partir de rupturas confirmadas por cierre en las 1000 velas."""
+    """Estructura H1 por swings confirmados y cierres; BOS continúa tendencia, CHoCH la revierte."""
     highs, lows = pivots(data)
+    high_by_i = {i: price for i, price in highs}
+    low_by_i = {i: price for i, price in lows}
+
+    # Procesar cada vela en orden y habilitar pivotes solo tras RIGHT velas de confirmación.
+    active_high = None
+    active_low = None
+    used_highs, used_lows = set(), set()
     events = []
     bias = None
-    used_h = used_l = -1
-    last_h = last_l = None
+
     for i, candle in enumerate(data):
-        hs = [p for p in highs if p[0] + RIGHT <= i]
-        ls = [p for p in lows if p[0] + RIGHT <= i]
-        if hs: last_h = hs[-1]
-        if ls: last_l = ls[-1]
-        bh = last_h and last_h[0] > used_h and i > last_h[0] + RIGHT and candle["close"] > last_h[1]
-        bl = last_l and last_l[0] > used_l and i > last_l[0] + RIGHT and candle["close"] < last_l[1]
-        if bh and (not bl or candle["close"] >= candle["open"]):
+        confirmed = i - RIGHT
+        if confirmed in high_by_i:
+            active_high = (confirmed, high_by_i[confirmed])
+        if confirmed in low_by_i:
+            active_low = (confirmed, low_by_i[confirmed])
+
+        broke_up = (active_high is not None and active_high[0] not in used_highs
+                    and candle["close"] > active_high[1] and i > active_high[0] + RIGHT)
+        broke_down = (active_low is not None and active_low[0] not in used_lows
+                      and candle["close"] < active_low[1] and i > active_low[0] + RIGHT)
+
+        if broke_up and (not broke_down or candle["close"] >= candle["open"]):
             direction = "ALCISTA"
             kind = "CHoCH" if bias == "BAJISTA" else "BOS"
-            events.append({"type":kind,"direction":direction,"level":last_h[1],"pivot_index":last_h[0],"break_index":i,"break_time":candle["time"]})
-            bias, used_h = direction, last_h[0]
-        elif bl:
+            events.append({"type":kind,"direction":direction,"level":active_high[1],
+                           "pivot_index":active_high[0],"break_index":i,"break_time":candle["time"]})
+            used_highs.add(active_high[0])
+            bias = direction
+        elif broke_down:
             direction = "BAJISTA"
             kind = "CHoCH" if bias == "ALCISTA" else "BOS"
-            events.append({"type":kind,"direction":direction,"level":last_l[1],"pivot_index":last_l[0],"break_index":i,"break_time":candle["time"]})
-            bias, used_l = direction, last_l[0]
+            events.append({"type":kind,"direction":direction,"level":active_low[1],
+                           "pivot_index":active_low[0],"break_index":i,"break_time":candle["time"]})
+            used_lows.add(active_low[0])
+            bias = direction
+
+    # Si aún no hubo rupturas, inferir sesgo por los dos últimos máximos y mínimos confirmados.
     if bias is None:
-        rh = [p for p in highs if p[0] + RIGHT < len(data)][-2:]
-        rl = [p for p in lows if p[0] + RIGHT < len(data)][-2:]
-        if len(rh) == 2 and len(rl) == 2:
-            bias = "ALCISTA" if rh[-1][1] > rh[-2][1] and rl[-1][1] > rl[-2][1] else "BAJISTA"
+        confirmed_highs = [p for p in highs if p[0] + RIGHT < len(data)]
+        confirmed_lows = [p for p in lows if p[0] + RIGHT < len(data)]
+        if len(confirmed_highs) >= 2 and len(confirmed_lows) >= 2:
+            hh = confirmed_highs[-1][1] > confirmed_highs[-2][1]
+            hl = confirmed_lows[-1][1] > confirmed_lows[-2][1]
+            lh = confirmed_highs[-1][1] < confirmed_highs[-2][1]
+            ll = confirmed_lows[-1][1] < confirmed_lows[-2][1]
+            bias = "ALCISTA" if hh and hl else "BAJISTA" if lh and ll else "LATERAL"
         else:
             bias = "ALCISTA" if data[-1]["close"] >= data[0]["close"] else "BAJISTA"
+
+    # Último evento de cada clase, conservando su ubicación estructural real.
+    last_bos = next((e for e in reversed(events) if e["type"] == "BOS"), None)
+    last_choch = next((e for e in reversed(events) if e["type"] == "CHoCH"), None)
+
     price = data[-1]["close"]
-    candidates = [p for p in (highs if bias == "ALCISTA" else lows) if (p[1] > price if bias == "ALCISTA" else p[1] < price)]
-    target = (min(candidates, key=lambda p:p[1]) if bias == "ALCISTA" else max(candidates, key=lambda p:p[1])) if candidates else None
-    latest = {}
-    # Conservar el BOS y el CHoCH más recientes aunque sean de direcciones distintas.
-    for e in events:
-        latest[e["type"]] = e
+    # Nivel opuesto más cercano: resistencia sobre precio en alcista, soporte debajo en bajista.
+    pool = highs if bias == "ALCISTA" else lows
+    candidates = [p for p in pool if (p[1] > price if bias == "ALCISTA" else p[1] < price)]
+    target = (min(candidates, key=lambda p:p[1]) if bias == "ALCISTA" else
+              max(candidates, key=lambda p:p[1])) if candidates else None
+
     return {"bias":bias,"event":events[-1] if events else None,"events":events,
-            "last_bos":latest.get("BOS"),"last_choch":latest.get("CHoCH"),"target":target}
+            "last_bos":last_bos,"last_choch":last_choch,"target":target}
 
 def draw(data, state, label, interval):
     # Estética inspirada en TradingView móvil: fondo negro, velas finas cyan/rojo,
