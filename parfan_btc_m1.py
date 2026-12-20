@@ -94,8 +94,10 @@ def draw(data, state, label, interval):
     bias_color = "#00d7a0" if bias == "ALCISTA" else "#ff5368" if bias == "BAJISTA" else "#d6b64c"
     fig.text(.045, .965, "BTC/USDT  ·  PERPETUAL", ha="left", va="center",
              color="#e8e8e8", fontsize=18, weight="bold")
-    fig.text(.045, .938, f"{label}  |  ESTRUCTURA {bias}",
-             ha="left", va="center", color=bias_color, fontsize=13, weight="bold")
+    fig.text(.045, .928, f"{label}  |  ESTRUCTURA {bias}",
+             ha="left", va="center", color=bias_color, fontsize=18, weight="bold",
+             bbox=dict(boxstyle="round,pad=.42", fc="#101010",
+                       ec=bias_color, lw=1.8))
     fig.text(.955, .965, "PARFAN", ha="right", va="center",
              color="#7f929d", fontsize=11, weight="bold")
 
@@ -139,7 +141,7 @@ def draw(data, state, label, interval):
     ax.set_xlim(-1, len(view))
     ax.margins(y=.08)
     ax.grid(True, which="major", axis="both", color="#555555", alpha=.48, linewidth=.65)
-    ax.tick_params(axis="y", colors="#d8d8d8", labelsize=13, pad=10,
+    ax.tick_params(axis="y", colors="#d8d8d8", labelsize=17, pad=12,
                    left=False, right=True, labelleft=False, labelright=True, length=0)
     ax.yaxis.tick_right()
     ax.yaxis.set_major_locator(plt.MaxNLocator(nbins=11))
@@ -162,7 +164,7 @@ def draw(data, state, label, interval):
                     xytext=(12, 0), textcoords="offset points",
                     ha="left", va="center", color=bos_color, fontsize=11,
                     weight="bold", clip_on=False,
-                    bbox=dict(boxstyle="square,pad=.28", fc=bos_color,
+                    bbox=dict(boxstyle="square,pad=.38", fc=bos_color,
                               ec=bos_color, lw=.8, alpha=1),
                     annotation_clip=False)
 
