@@ -30,7 +30,9 @@ jobs:
       - name: Restore processed H4 candle state
         uses: actions/cache@v4
         with:
-          path: btc_h4_exhaustion_state.json
+          path: |
+            btc_h4_exhaustion_state.json
+            btc_h4_signal_log.csv
           key: btc-h4-exhaustion-${{ github.run_id }}
           restore-keys: |
             btc-h4-exhaustion-
