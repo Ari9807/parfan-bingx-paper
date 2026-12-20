@@ -61,9 +61,17 @@ def analyze(data):
         ls = [p for p in lows if p[0] + RIGHT <= i]
         if hs: last_h = hs[-1]
         if ls: last_l = ls[-1]
+        # Invalida la estructura previa si el cierre atraviesa el nivel BOS protector.
+        if event and not event.get("invalidated", False):
+            if event["direction"] == "ALCISTA" and candle["close"] < event["bos_level"]:
+                event["invalidated"] = True
+                bias = "LATERAL"
+            elif event["direction"] == "BAJISTA" and candle["close"] > event["bos_level"]:
+                event["invalidated"] = True
+                bias = "LATERAL"
         if last_h and last_h[0] > used_h and i > last_h[0] + RIGHT and candle["close"] > last_h[1]:
             direction = "ALCISTA"
-            kind = "CHoCH" if bias == "BAJISTA" else "BOS"
+            kind = "CHoCH" if event and event["direction"] == "BAJISTA" else "BOS"
             start = max(0, last_h[0] - RIGHT)
             impulse = min(range(start, last_h[0] + 1), key=lambda x: data[x]["low"])
             event = {"type": kind, "direction": direction, "level": last_h[1],
@@ -72,7 +80,7 @@ def analyze(data):
             bias, used_h = direction, last_h[0]
         if last_l and last_l[0] > used_l and i > last_l[0] + RIGHT and candle["close"] < last_l[1]:
             direction = "BAJISTA"
-            kind = "CHoCH" if bias == "ALCISTA" else "BOS"
+            kind = "CHoCH" if event and event["direction"] == "ALCISTA" else "BOS"
             start = max(0, last_l[0] - RIGHT)
             impulse = max(range(start, last_l[0] + 1), key=lambda x: data[x]["high"])
             event = {"type": kind, "direction": direction, "level": last_l[1],
@@ -162,7 +170,7 @@ def draw(data, state, label, interval):
         ax.annotate(f"{ev['bos_level']:,.1f}",
                     xy=(1.0, ev["bos_level"]), xycoords=("axes fraction", "data"),
                     xytext=(12, 0), textcoords="offset points",
-                    ha="left", va="center", color=bos_color, fontsize=11,
+                    ha="left", va="center", color="#071018", fontsize=13,
                     weight="bold", clip_on=False,
                     bbox=dict(boxstyle="square,pad=.38", fc=bos_color,
                               ec=bos_color, lw=.8, alpha=1),
