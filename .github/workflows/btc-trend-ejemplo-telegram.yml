@@ -93,3 +93,5 @@ jobs:
             -F "chat_id=${TELEGRAM_CHAT_ID}" \
             -F "photo=@btc_trend_ejemplo.jpg" \
             -F "caption=BTC TREND ANALYZER — ejemplo de formato. Los precios son ficticios."
+
+# Trigger execution after workflow installation.
