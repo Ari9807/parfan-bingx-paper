@@ -459,8 +459,15 @@ def send_current_market_test_images():
                     and candle["high"] >= candle["low"]):
                 raise RuntimeError(f"OHLC inválido recibido de BingX en {tf}")
 
-        # En modo de prueba se envía SIEMPRE el gráfico de cada temporalidad.
-        # La tendencia real se conserva (ALCISTA, BAJISTA o LATERAL); no se inventan señales.
+        # En modo de prueba solo se envían tendencias direccionales confirmadas.
+        # Se excluyen tanto las laterales como las que no tienen estructura alineada.
+        if not has_directional_structure(result):
+            print(
+                f"OMITIDA {tf}: no hay tendencia alcista/bajista con estructura confirmada "
+                f"(tendencia={result['trend']}, estructura={result['structure']['bias']})."
+            )
+            continue
+
         filename = f"parfan_btc_real_{tf}.png"
         draw_chart(tf, result, output_path=filename, test_mode=True)
         candle_time = datetime.fromtimestamp(last["time"] / 1000, LOCAL_TZ)
@@ -481,8 +488,8 @@ def send_current_market_test_images():
         sent += 1
         time.sleep(1.1)
     print(
-        f"PRUEBA REAL COMPLETADA: {sent}/{len(TIMEFRAMES)} imágenes enviadas. "
-        "Las tendencias laterales se muestran como LATERAL, sin forzar dirección."
+        f"PRUEBA REAL COMPLETADA: {sent} imágenes direccionales enviadas de {len(TIMEFRAMES)} temporalidades revisadas. "
+        "Solo se envían tendencias ALCISTAS o BAJISTAS con estructura confirmada; las laterales se omiten."
     )
 
 def load_state():
