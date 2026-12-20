@@ -88,8 +88,9 @@ def analyze(d):
     down=m[i-1]>=s[i-1] and m[i]<s[i]; up=m[i-1]<=s[i-1] and m[i]>s[i]
     # Both MACD lines must be beyond the fixed +/-800 threshold at crossover.
     macd_far=(m[i]>=500 and s[i]>=500) if down else (m[i]<=-500 and s[i]<=-500) if up else False
-    macd_rising=m[i-1]>m[i-4] and s[i-1]>s[i-4]
-    macd_falling=m[i-1]<m[i-4] and s[i-1]<s[i-4]
+    # Detect both MACD lines turning in the direction of the crossover.
+    macd_turning_up=m[i-1]>m[i-4] and s[i-1]>s[i-4]
+    macd_turning_down=m[i-1]<m[i-4] and s[i-1]<s[i-4]
     # Histogram contraction shows that the prior impulse is fading.
     bull_fading=h[i-2]>h[i-1]>0
     bear_fading=h[i-2]<h[i-1]<0
@@ -101,8 +102,10 @@ def analyze(d):
     bear_prior=[max(0,d[j]["open"]-d[j]["close"]) for j in (i-5,i-4,i-3)]
     bull_candle_fading=(sum(bull_prior)>0 and sum(bull_recent)/2<=0.8*(sum(bull_prior)/3))
     bear_candle_fading=(sum(bear_prior)>0 and sum(bear_recent)/2<=0.8*(sum(bear_prior)/3))
-    short=down and macd_far and macd_rising and bull_fading and bull_candle_fading
-    long=up and macd_far and macd_falling and bear_fading and bear_candle_fading
+    # SHORT: positive-zone rollover after bullish candles and positive histogram fade.
+    # LONG: negative-zone recovery after bearish candles and negative histogram fade.
+    short=down and macd_far and macd_turning_down and bull_fading and bull_candle_fading
+    long=up and macd_far and macd_turning_up and bear_fading and bear_candle_fading
     rsi_confirmed=(r[i]>70) if short else (r[i]<30) if long else False
     return {"side":"SHORT" if short else "LONG" if long else None,
             "cross":"BAJISTA" if down else "ALCISTA" if up else "SIN CRUCE",
