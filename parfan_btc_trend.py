@@ -565,10 +565,7 @@ def draw_chart(tf, result, output_path=None, test_mode=False):
     lows = [v["low"] for v in data]
     highs = [v["high"] for v in data]
     price = data[-1]["close"]
-    target, target_label = nearest_target(result)
     visible_levels = [min(lows), max(highs), price]
-    if target is not None:
-        visible_levels.append(float(target))
     for event in (structure.get("last_bos"), structure.get("last_choch")):
         if event:
             visible_levels.append(float(event.get("origin_price", event.get("broken_level"))))
@@ -672,23 +669,6 @@ def draw_chart(tf, result, output_path=None, test_mode=False):
                         ha="left", va="center", clip_on=False,
                         bbox=dict(boxstyle="square,pad=0.28", fc=color, ec=color, lw=0.8),
                         zorder=12)
-
-    # Próxima resistencia/soporte: solo pivotes reales confirmados, sin inventar zonas.
-    if target is not None:
-        ax.axhline(target, color="#f4f4f4", linewidth=1.5,
-                   linestyle=(0, (6, 4)), alpha=0.95, zorder=5)
-        ax.annotate(target_label, (len(data)*0.34, target),
-                    xytext=(0, 13), textcoords="offset points",
-                    color="#ffffff", fontsize=10, fontweight="bold",
-                    ha="center", va="bottom",
-                    bbox=dict(boxstyle="round,pad=0.25", fc="#071019",
-                              ec="#f2f2f2", lw=1.0), zorder=8)
-        ax.annotate(f"{target:,.2f}", (len(data)+1.0, target),
-                    xytext=(5, 0), textcoords="offset points",
-                    color="#ffffff", fontsize=10, fontweight="bold",
-                    ha="left", va="center", clip_on=False,
-                    bbox=dict(boxstyle="round,pad=0.28", fc="#111820",
-                              ec="#f2f2f2", lw=1.0), zorder=12)
 
     # Precio actual destacado al borde derecho.
     current_color = "#00df62" if trend == "ALCISTA" else "#ff4655"
