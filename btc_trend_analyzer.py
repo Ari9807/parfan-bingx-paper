@@ -152,7 +152,12 @@ def main():
     state=json.loads(STATE.read_text()) if STATE.exists() else {}
     old=state.get("timeframes",{}); results={}; changed=[]
     for tf,(interval,ms) in TFS.items():
-        r=analyze(candles(interval,ms)); results[tf]=r
+        r=analyze(candles(interval,ms))
+        # Nivel estructural H1 definido por el usuario: mantener 44.000
+        # como invalidación bajista mientras H1 conserve sesgo alcista.
+        if tf == "H1" and r["trend"] == "ALCISTA":
+            r["level"] = 44000.0
+        results[tf]=r
         time.sleep(2)  # espaciar consultas para respetar el límite de BingX
         before=old.get(tf,{}).get("trend")
         if before in ("ALCISTA","BAJISTA") and r["trend"] in ("ALCISTA","BAJISTA") and before!=r["trend"]:
