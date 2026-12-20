@@ -18,7 +18,7 @@
     "stage": 1,
     "side": "SHORT",
     "h1_close_ms": 1797663600000,
-    "last_m5_checked_ms": 1797751800000,
+    "last_m5_checked_ms": 1797754200000,
     "threshold_5m": 75.0,
     "rsi1h": 75.04243332794947
   },
@@ -39,5 +39,13 @@
   },
   "TAO-USDT_sequence": {
     "stage": 0
+  },
+  "STRK-USDT_sequence": {
+    "stage": 1,
+    "side": "SHORT",
+    "h1_close_ms": 1797753600000,
+    "last_m5_checked_ms": 1797753600000,
+    "threshold_5m": 75.0,
+    "rsi1h": 78.38309519375514
   }
 }
