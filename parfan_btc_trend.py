@@ -223,7 +223,7 @@ def analyze(tf, interval_ms):
     slope = ((e20[-1] / e20[-6]) - 1) * 100 if e20[-6] else 0
     adx_value = adx(data)
     # La dirección visible se determina por la última estructura confirmada,
-    # no por EMA/ADX: nunca se muestra una etiqueta "LATERAL".
+    # no por EMA/ADX: la salida visible siempre es alcista o bajista.
     structure = structure_analysis(data)
     trend = {"BULLISH": "ALCISTA", "BEARISH": "BAJISTA"}.get(
         structure.get("bias")
