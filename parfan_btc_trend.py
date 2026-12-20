@@ -453,7 +453,7 @@ def structure_analysis_h1(data):
             # Solo la superación del máximo protegido cambia el sesgo H1.
             if protected_high and close > protected_high[1]:
                 pi, level = protected_high
-                origin = last_pivot_before(lows, pi[0])
+                origin = last_pivot_before(lows, pi)
                 last_choch = {"type":"CHoCH","direction":"ALCISTA","broken_level":level,
                     "origin_index":origin[0] if origin else max(0,i-1),
                     "origin_price":origin[1] if origin else data[max(0,i-1)]["low"],
