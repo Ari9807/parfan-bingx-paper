@@ -108,9 +108,20 @@ def main():
         r=analyze(candles(interval,ms))
         results[tf]=r
         time.sleep(2)  # espaciar consultas para respetar el límite de BingX
-        before=old.get(tf,{}).get("trend")
+        previous=old.get(tf,{})
+        before=previous.get("trend")
         if before in ("ALCISTA","BAJISTA") and r["trend"] in ("ALCISTA","BAJISTA") and before!=r["trend"]:
-            changed.append(f"{tf}: {before} → {r['trend']} | nivel: {r['level']}")
+            changed.append(f"{tf}: CAMBIO DE TENDENCIA {before} → {r['trend']} | nivel: {r['level']}")
+        # Alertar también por BOS/CHoCH/Sweep confirmados aunque el sesgo global siga lateral.
+        for key in ("swing_bos","swing_choch","internal_bos","internal_choch","sweep_choch"):
+            event=r.get(key)
+            prior=previous.get(key) or {}
+            if event and event.get("time") and event.get("time") != prior.get("time"):
+                changed.append(f"{tf}: {event['type']} {event['direction']} | nivel {event['level']}")
+        sweep=r.get("liquidity_sweep")
+        prior_sweep=previous.get("liquidity_sweep") or {}
+        if sweep and sweep.get("time") and sweep.get("time") != prior_sweep.get("time"):
+            changed.append(f"{tf}: SWEEP {sweep['direction']} | nivel {sweep['level']}")
     # First run establishes baseline and deliberately sends no false alert.
     state={"timeframes":{tf:{**r,"trend":r["trend"],"updated_at":datetime.now(timezone.utc).isoformat()} for tf,r in results.items()}}
     STATE.write_text(json.dumps(state,indent=2)+"\n")
@@ -124,7 +135,11 @@ def main():
         for tf in ("M1","M5","M15","H1"):
             r = results[tf]
             level = "N/D" if r["level"] is None else format(r["level"], ",.1f")
-            lines.append("{}: {} | nivel de ruptura: {} | último cierre: {}".format(tf, r["trend"], level, format(r["close"], ",.1f")))
+            lines.append("{}: {} | nivel protegido: {} | cierre: {}".format(tf, r["trend"], level, format(r["close"], ",.1f")))
+            for key in ("swing_bos","swing_choch","internal_bos","internal_choch","liquidity_sweep","sweep_choch"):
+                event=r.get(key)
+                if event:
+                    lines.append("  {}: {} {} @ {}".format(event["type"], event["direction"], format(event["level"], ",.1f"), datetime.fromtimestamp(event["time"]/1000, timezone.utc).strftime("%d/%m %H:%M UTC")))
         if changed and not snapshot:
             lines.extend(changed)
         lines.append("Datos calculados con velas cerradas; las mechas no confirman rupturas.")
