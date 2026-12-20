@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - 'btc_trend_analyzer.py'
+      - 'btc_trend_send_snapshot.flag'
       - '.github/workflows/btc-trend-analyzer.yml'
   schedule:
     - cron: "*/5 * * * *"
