@@ -82,13 +82,12 @@ def calc_atr(d,n=14):
     return out
 
 def analyze(d):
-    c=[x["close"] for x in d]; e8,e13,e20,e50=[ema(c,n) for n in (8,13,20,50)]
+    c=[x["close"] for x in d]
     m=[x-y for x,y in zip(ema(c,12),ema(c,26))]; s=ema(m,9); h=[x-y for x,y in zip(m,s)]
     r=calc_rsi(c); atr=calc_atr(d); i=len(c)-1
     down=m[i-1]>=s[i-1] and m[i]<s[i]; up=m[i-1]<=s[i-1] and m[i]>s[i]
-    # MACD crossover must occur well away from zero after both lines
-    # have moved strongly in the direction of the exhausted trend.
-    macd_far=atr[i] is not None and abs(m[i])>=0.5*atr[i]
+    # Both MACD lines must be beyond the fixed +/-800 threshold at crossover.
+    macd_far=(m[i]>=800 and s[i]>=800) if down else (m[i]<=-800 and s[i]<=-800) if up else False
     macd_rising=m[i-1]>m[i-4] and s[i-1]>s[i-4]
     macd_falling=m[i-1]<m[i-4] and s[i-1]<s[i-4]
     # Histogram contraction shows that the prior impulse is fading.
@@ -108,13 +107,13 @@ def analyze(d):
     return {"side":"SHORT" if short else "LONG" if long else None,
             "cross":"BAJISTA" if down else "ALCISTA" if up else "SIN CRUCE",
             "rsi":r[i],"rsi_confirmed":rsi_confirmed,
-            "m":m,"s":s,"h":h,"emas":[e8,e13,e20,e50],"r":r,
+            "m":m,"s":s,"h":h,"r":r,
             "atr":atr[i],"macd_far":macd_far}
 
 def chart(d,a,symbol):
     v=d[-100:]; off=len(d)-len(v); x=list(range(len(v)))
-    fig,axs=plt.subplots(4,1,figsize=(10,14),sharex=True,gridspec_kw={"height_ratios":[4,1.2,1.5,1]},facecolor="#05080d")
-    p,ra,ma,va=axs
+    fig,axs=plt.subplots(3,1,figsize=(10,13),sharex=True,gridspec_kw={"height_ratios":[4,1.3,1.8]},facecolor="#05080d")
+    p,ra,ma=axs
     for ax in axs:
         ax.set_facecolor("#05080d"); ax.grid(True,color="#29445d",alpha=.5)
         ax.tick_params(colors="white",labelsize=8)
@@ -123,17 +122,12 @@ def chart(d,a,symbol):
         col="#00d6a0" if k["close"]>=k["open"] else "#ff5268"
         p.vlines(j,k["low"],k["high"],color=col,lw=1)
         p.bar(j,max(abs(k["close"]-k["open"]),d[-1]["close"]*.00001),bottom=min(k["open"],k["close"]),color=col,width=.58)
-    cols=["#16d9ef","#f4f4f4","#ffd43b","#ff5268"]
-    for z,col,n in zip(a["emas"],cols,(8,13,20,50)): p.plot(x,z[off:],color=col,lw=1.2,label="EMA "+str(n))
-    p.legend(loc="upper left",ncol=4,frameon=False,labelcolor="white",fontsize=8)
     ra.plot(x,[float("nan") if z is None else z for z in a["r"][off:]],color="#bd72ff",lw=1.5)
     ra.axhline(70,color="#ff5268",ls="--"); ra.axhline(30,color="#00d6a0",ls="--"); ra.set_ylim(0,100)
     ma.plot(x,a["m"][off:],color="#18a8ff",lw=1.5,label="MACD")
     ma.plot(x,a["s"][off:],color="#ff9f43",lw=1.3,label="Señal")
     ma.bar(x,a["h"][off:],color=["#00c995" if z>=0 else "#ff5268" for z in a["h"][off:]],width=.65)
     ma.axhline(0,color="white",lw=.5); ma.legend(loc="upper left",frameon=False,labelcolor="white",fontsize=8)
-    va.bar(x,[z["volume"] for z in v],color=["#00c995" if z["close"]>=z["open"] else "#ff5268" for z in v],width=.65)
-    va.set_ylabel("Volumen",color="white")
     side=a["side"] or "SIN SEÑAL"; cc="#ff5268" if side=="SHORT" else "#00d6a0" if side=="LONG" else "#9aaabb"
     fig.suptitle(symbol.replace("-","/")+"  |  ALERTA H4: "+side,color=cc,fontsize=19,weight="bold")
     fig.text(.08,.955,"RSI(14): %.1f  ·  Cruce MACD: %s  ·  %s"%(a["rsi"],a["cross"],datetime.now(TZ).strftime("%d/%m/%Y %H:%M UTC-3")),color="white",fontsize=9)
