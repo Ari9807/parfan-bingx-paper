@@ -169,55 +169,114 @@ def impact(item):
 
 
 def create_image(item):
-    w, h = 900, 1200
-    im = Image.new("RGB", (w, h), (3, 8, 16))
-    d = ImageDraw.Draw(im)
+    # Formato vertical 9:16. La tarjeta de noticia crece según el titular:
+    # nunca se limita el número de líneas ni se agregan puntos suspensivos.
+    w, base_h = 1080, 1920
     white, blue, gold = (246, 249, 255), (0, 174, 255), (247, 184, 65)
     muted = (190, 202, 216)
+
+    def wrap_complete(text, fnt, max_width):
+        result = []
+        for paragraph in str(text or "").splitlines() or [""]:
+            words = paragraph.split()
+            line = ""
+            for word in words:
+                candidate = word if not line else line + " " + word
+                if d.textbbox((0, 0), candidate, font=fnt)[2] <= max_width:
+                    line = candidate
+                    continue
+                if line:
+                    result.append(line)
+                    line = ""
+                # También divide palabras excepcionalmente largas para evitar
+                # que salgan del cuadro.
+                piece = ""
+                for char in word:
+                    test = piece + char
+                    if d.textbbox((0, 0), test, font=fnt)[2] <= max_width:
+                        piece = test
+                    else:
+                        if piece:
+                            result.append(piece)
+                        piece = char
+                line = piece
+            if line:
+                result.append(line)
+        return result or [""]
+
+    title_font = font(47, True)
+    title_lines = wrap_complete(item["title"], title_font, 900)
+    title_line_height = 66
+    title_top = 535
+    title_bottom = max(title_top + 650, title_top + len(title_lines) * title_line_height + 55)
+
+    meta_y = title_bottom + 55
+    impact_y = meta_y + 155
+    impact_label, explanation, impact_color = impact(item)
+    explanation_font = font(25)
+    explanation_lines = wrap_complete(explanation, explanation_font, 900)
+    impact_height = max(285, 170 + len(explanation_lines) * 38)
+    footer_y = impact_y + impact_height + 190
+    h = max(base_h, footer_y + 120)
+
+    im = Image.new("RGB", (w, h), (3, 8, 16))
+    d = ImageDraw.Draw(im)
     for x in range(0, w, 60):
         d.line((x, 0, x, h), fill=(10, 28, 43))
     for y in range(0, h, 60):
         d.line((0, y, w, y), fill=(10, 28, 43))
-    d.text((55, 38), "ALERTAS BITCOIN", font=font(57, True), fill=white)
-    d.text((60, 112), "INFORMACIÓN FINANCIERA", font=font(24, True), fill=blue)
-    d.line((55, 170, 845, 170), fill=blue, width=5)
-    d.rounded_rectangle((48, 205, 852, 285), radius=18, fill=(5, 37, 61), outline=blue, width=3)
-    d.text((78, 227), item["category"], font=font(30, True), fill=white)
-    d.text((58, 315), "HECHO REPORTADO", font=font(23, True), fill=gold)
-    lines = wrap(d, item["title"], font(39, True), 760)[:4]
-    if len(wrap(d, item["title"], font(39, True), 760)) > 4:
-        lines[-1] = lines[-1].rstrip(" .") + "..."
-    y = 365
-    for line in lines:
-        d.text((58, y), line, font=font(39, True), fill=white)
-        y += 52
-    bottom = max(575, y + 25)
-    d.rounded_rectangle((35, 345, 865, bottom), radius=25, outline=gold, width=3)
-    my = max(620, bottom + 25)
-    d.line((55, my, 845, my), fill=(58, 95, 125), width=2)
-    d.text((60, my + 20), "FUENTE", font=font(18, True), fill=blue)
-    for i, line in enumerate(wrap(d, item["source"], font(22, True), 350)[:2]):
-        d.text((60, my + 52 + i * 27), line, font=font(22, True), fill=white)
-    d.text((470, my + 20), "PUBLICADO", font=font(18, True), fill=blue)
-    d.text((470, my + 52), item["date"], font=font(20, True), fill=white)
-    label, explanation, color = impact(item)
-    by = min(my + 135, 850)
-    d.rounded_rectangle((48, by, 852, by + 220), radius=25, fill=(4, 14, 25), outline=blue, width=3)
-    d.rounded_rectangle((70, by - 18, 650, by + 35), radius=12, fill=gold)
-    d.text((92, by - 10), "IMPACTO POTENCIAL", font=font(25, True), fill=(12, 17, 23))
-    d.text((78, by + 55), label, font=font(26, True), fill=color)
-    ey = by + 105
-    for line in wrap(d, explanation, font(21), 710)[:3]:
-        d.text((78, ey), line, font=font(21), fill=muted)
-        ey += 30
-    cx, cy = 190, 1080
-    d.ellipse((cx-95, cy-95, cx+95, cy+95), fill=(28, 20, 8), outline=gold, width=9)
-    d.ellipse((cx-78, cy-78, cx+78, cy+78), outline=(255, 218, 130), width=3)
-    d.text((cx-48, cy-78), "₿", font=font(142, True), fill=gold)
-    d.text((390, 1095), "BITCOIN", font=font(34, True), fill=white)
-    d.text((390, 1140), "NOTICIAS Y MERCADOS", font=font(17, True), fill=blue)
-    im.save(IMAGE_FILE, "PNG", optimize=True)
 
+    d.text((65, 48), "ALERTAS BITCOIN", font=font(64, True), fill=white)
+    d.text((70, 132), "INFORMACIÓN FINANCIERA", font=font(27, True), fill=blue)
+    d.line((65, 205, 1015, 205), fill=blue, width=6)
+
+    d.rounded_rectangle((55, 250, 1025, 350), radius=22,
+                        fill=(5, 37, 61), outline=blue, width=4)
+    d.text((90, 280), item["category"], font=font(34, True), fill=white)
+    d.text((70, 425), "HECHO REPORTADO", font=font(27, True), fill=gold)
+
+    # El recuadro se adapta a todo el texto del titular.
+    d.rounded_rectangle((45, 475, 1035, title_bottom), radius=30,
+                        outline=gold, width=4)
+    text_y = title_top
+    for line in title_lines:
+        d.text((90, text_y), line, font=title_font, fill=white)
+        text_y += title_line_height
+
+    d.line((70, meta_y, 1010, meta_y), fill=(58, 95, 125), width=2)
+    d.text((75, meta_y + 25), "FUENTE", font=font(21, True), fill=blue)
+    source_lines = wrap_complete(item["source"], font(25, True), 410)
+    for i, line in enumerate(source_lines[:3]):
+        d.text((75, meta_y + 62 + i * 32), line, font=font(25, True), fill=white)
+
+    d.text((565, meta_y + 25), "PUBLICADO", font=font(21, True), fill=blue)
+    date_lines = wrap_complete(item["date"], font(23, True), 420)
+    for i, line in enumerate(date_lines[:2]):
+        d.text((565, meta_y + 62 + i * 32), line, font=font(23, True), fill=white)
+
+    d.rounded_rectangle((55, impact_y, 1025, impact_y + impact_height),
+                        radius=30, fill=(4, 14, 25), outline=blue, width=4)
+    d.rounded_rectangle((85, impact_y - 24, 760, impact_y + 48),
+                        radius=14, fill=gold)
+    d.text((115, impact_y - 9), "IMPACTO POTENCIAL",
+           font=font(29, True), fill=(12, 17, 23))
+    d.text((95, impact_y + 80), impact_label,
+           font=font(31, True), fill=impact_color)
+    ey = impact_y + 140
+    for line in explanation_lines:
+        d.text((95, ey), line, font=explanation_font, fill=muted)
+        ey += 38
+
+    # Pie de tarjeta fijo al final del lienzo, sin invadir el contenido.
+    cx, cy = 230, h - 175
+    d.ellipse((cx-105, cy-105, cx+105, cy+105),
+              fill=(28, 20, 8), outline=gold, width=10)
+    d.ellipse((cx-86, cy-86, cx+86, cy+86), outline=(255, 218, 130), width=3)
+    d.text((cx-55, cy-82), "₿", font=font(155, True), fill=gold)
+    d.text((475, cy-20), "BITCOIN", font=font(42, True), fill=white)
+    d.text((475, cy+38), "NOTICIAS Y MERCADOS", font=font(21, True), fill=blue)
+
+    im.save(IMAGE_FILE, "PNG", optimize=True)
 
 def send_photo(item):
     create_image(item)
