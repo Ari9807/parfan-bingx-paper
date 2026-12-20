@@ -1,0 +1,52 @@
+name: Parfan BTC M1 independiente
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "parfan_btc_m1.py"
+      - ".github/workflows/parfan-btc-m1.yml"
+  schedule:
+    - cron: "* * * * *"
+  workflow_dispatch:
+    inputs:
+      force_telegram_test:
+        description: "Enviar una imagen de prueba M1 a Telegram"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: parfan-btc-m1
+  cancel-in-progress: false
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Instalar dependencias
+        run: pip install "matplotlib>=3.8,<4"
+      - name: Analizar BTC M1 y enviar alerta si corresponde
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          FORCE_TELEGRAM_TEST: ${{ inputs.force_telegram_test || (github.event_name == 'push') }}
+        run: python parfan_btc_m1.py
+      - name: Guardar estado independiente
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add parfan_m1_state.json
+          git diff --cached --quiet || git commit -m "Actualizar estado Parfan BTC M1"
+          git pull --rebase origin main
+          git push origin HEAD:main
