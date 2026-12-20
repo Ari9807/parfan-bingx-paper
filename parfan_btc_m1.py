@@ -52,8 +52,9 @@ def pivots(data):
     return highs, lows
 
 def analyze(data):
+    # M1/M5 mantienen el analizador actual de evento reciente.
     highs, lows = pivots(data)
-    bias, event = "LATERAL", None
+    bias, event = 'LATERAL', None
     used_h = used_l = -1
     last_h = last_l = None
     for i, candle in enumerate(data):
@@ -61,34 +62,58 @@ def analyze(data):
         ls = [p for p in lows if p[0] + RIGHT <= i]
         if hs: last_h = hs[-1]
         if ls: last_l = ls[-1]
-        # Invalida la estructura previa si el cierre atraviesa el nivel BOS protector.
-        if event and not event.get("invalidated", False):
-            if event["direction"] == "ALCISTA" and candle["close"] < event["bos_level"]:
-                event["invalidated"] = True
-                bias = "LATERAL"
-            elif event["direction"] == "BAJISTA" and candle["close"] > event["bos_level"]:
-                event["invalidated"] = True
-                bias = "LATERAL"
-        if last_h and last_h[0] > used_h and i > last_h[0] + RIGHT and candle["close"] > last_h[1]:
-            direction = "ALCISTA"
-            kind = "CHoCH" if event and event["direction"] == "BAJISTA" else "BOS"
-            start = max(0, last_h[0] - RIGHT)
-            impulse = min(range(start, last_h[0] + 1), key=lambda x: data[x]["low"])
-            event = {"type": kind, "direction": direction, "level": last_h[1],
-                     "break_index": i, "break_time": candle["time"],
-                     "bos_index": impulse, "bos_level": data[impulse]["low"]}
+        if event and not event.get('invalidated', False):
+            if event['direction'] == 'ALCISTA' and candle['close'] < event['bos_level']:
+                event['invalidated'] = True
+                bias = 'LATERAL'
+            elif event['direction'] == 'BAJISTA' and candle['close'] > event['bos_level']:
+                event['invalidated'] = True
+                bias = 'LATERAL'
+        if last_h and last_h[0] > used_h and i > last_h[0] + RIGHT and candle['close'] > last_h[1]:
+            direction = 'ALCISTA'
+            kind = 'CHoCH' if event and event['direction'] == 'BAJISTA' else 'BOS'
+            start_i = max(0, last_h[0] - RIGHT)
+            impulse = min(range(start_i, last_h[0] + 1), key=lambda x: data[x]['low'])
+            event = {'type': kind, 'direction': direction, 'level': last_h[1], 'break_index': i,
+                     'break_time': candle['time'], 'bos_index': impulse, 'bos_level': data[impulse]['low']}
             bias, used_h = direction, last_h[0]
-        if last_l and last_l[0] > used_l and i > last_l[0] + RIGHT and candle["close"] < last_l[1]:
-            direction = "BAJISTA"
-            kind = "CHoCH" if event and event["direction"] == "ALCISTA" else "BOS"
-            start = max(0, last_l[0] - RIGHT)
-            impulse = max(range(start, last_l[0] + 1), key=lambda x: data[x]["high"])
-            event = {"type": kind, "direction": direction, "level": last_l[1],
-                     "break_index": i, "break_time": candle["time"],
-                     "bos_index": impulse, "bos_level": data[impulse]["high"]}
+        if last_l and last_l[0] > used_l and i > last_l[0] + RIGHT and candle['close'] < last_l[1]:
+            direction = 'BAJISTA'
+            kind = 'CHoCH' if event and event['direction'] == 'ALCISTA' else 'BOS'
+            start_i = max(0, last_l[0] - RIGHT)
+            impulse = max(range(start_i, last_l[0] + 1), key=lambda x: data[x]['high'])
+            event = {'type': kind, 'direction': direction, 'level': last_l[1], 'break_index': i,
+                     'break_time': candle['time'], 'bos_index': impulse, 'bos_level': data[impulse]['high']}
             bias, used_l = direction, last_l[0]
-    return {"bias": bias, "event": event}
+    return {'bias': bias, 'event': event}
 
+def analyze_m15(data):
+    # Secuencia histórica M15: clasifica cada ruptura confirmada por cierre.
+    highs, lows = pivots(data)
+    events = []
+    bias = 'LATERAL'
+    used_h = used_l = -1
+    last_h = last_l = None
+    for i, candle in enumerate(data):
+        hs = [p for p in highs if p[0] + RIGHT <= i]
+        ls = [p for p in lows if p[0] + RIGHT <= i]
+        if hs: last_h = hs[-1]
+        if ls: last_l = ls[-1]
+        broke_high = last_h and last_h[0] > used_h and i > last_h[0] + RIGHT and candle['close'] > last_h[1]
+        broke_low = last_l and last_l[0] > used_l and i > last_l[0] + RIGHT and candle['close'] < last_l[1]
+        if broke_high and (not broke_low or candle['close'] >= candle['open']):
+            direction = 'ALCISTA'
+            kind = 'CHoCH' if bias == 'BAJISTA' else 'BOS'
+            events.append({'type': kind, 'direction': direction, 'level': last_h[1],
+                           'pivot_index': last_h[0], 'break_index': i, 'break_time': candle['time']})
+            bias, used_h = direction, last_h[0]
+        elif broke_low:
+            direction = 'BAJISTA'
+            kind = 'CHoCH' if bias == 'ALCISTA' else 'BOS'
+            events.append({'type': kind, 'direction': direction, 'level': last_l[1],
+                           'pivot_index': last_l[0], 'break_index': i, 'break_time': candle['time']})
+            bias, used_l = direction, last_l[0]
+    return {'bias': bias, 'event': events[-1] if events else None, 'events': events}
 def draw(data, state, label, interval):
     # Estética inspirada en TradingView móvil: fondo negro, velas finas cyan/rojo,
     # escala derecha amplia y niveles estructurales discretos y legibles.
