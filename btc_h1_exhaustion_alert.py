@@ -45,14 +45,43 @@ def calc_rsi(v,n=14):
         out.append(val(ag,al))
     return out
 
+def calc_atr(d,n=14):
+    tr=[]
+    for i,k in enumerate(d):
+        prev=d[i-1]["close"] if i else k["close"]
+        tr.append(max(k["high"]-k["low"],abs(k["high"]-prev),abs(k["low"]-prev)))
+    out=[None]*len(d)
+    if len(d)>=n:
+        out[n-1]=sum(tr[:n])/n
+        for i in range(n,len(d)):
+            out[i]=(out[i-1]*(n-1)+tr[i])/n
+    return out
+
 def analyze(d):
     c=[x["close"] for x in d]; e8,e13,e20,e50=[ema(c,n) for n in (8,13,20,50)]
     m=[x-y for x,y in zip(ema(c,12),ema(c,26))]; s=ema(m,9); h=[x-y for x,y in zip(m,s)]
-    r=calc_rsi(c); i=len(c)-1
+    r=calc_rsi(c); atr=calc_atr(d); i=len(c)-1
     down=m[i-1]>=s[i-1] and m[i]<s[i]; up=m[i-1]<=s[i-1] and m[i]>s[i]
-    short=down and r[i]>70 and e8[i]<e13[i] and e20[i]<e50[i]
-    long=up and r[i]<30 and e8[i]>e13[i] and e20[i]>e50[i]
-    return {"side":"SHORT" if short else "LONG" if long else None,"cross":"BAJISTA" if down else "ALCISTA" if up else "SIN CRUCE","rsi":r[i],"m":m,"s":s,"h":h,"emas":[e8,e13,e20,e50],"r":r}
+    # Require a meaningful MACD distance from zero at the crossover.
+    macd_far=atr[i] is not None and abs(m[i])>=0.5*atr[i]
+    # The two closed candles before the crossover must show momentum fading.
+    bull_fading=h[i-2]>h[i-1]>0
+    bear_fading=h[i-2]<h[i-1]<0
+    # At least one directional impulse candle in the preceding 20 bars
+    # must have volume >= 1.5x the average of its 20 preceding bars.
+    volume_impulse=False
+    for j in range(max(20,i-20),i):
+        avg=sum(x["volume"] for x in d[j-20:j])/20
+        directional=(d[j]["close"]>d[j]["open"]) if down else (d[j]["close"]<d[j]["open"])
+        if avg>0 and directional and d[j]["volume"]>=1.5*avg:
+            volume_impulse=True
+            break
+    # EMA alignment describes the exhausted prior trend, not the reversal.
+    prior_bull=e8[i-1]>e13[i-1] and e20[i-1]>e50[i-1]
+    prior_bear=e8[i-1]<e13[i-1] and e20[i-1]<e50[i-1]
+    short=down and macd_far and bull_fading and volume_impulse and r[i]>70 and prior_bull
+    long=up and macd_far and bear_fading and volume_impulse and r[i]<30 and prior_bear
+    return {"side":"SHORT" if short else "LONG" if long else None,"cross":"BAJISTA" if down else "ALCISTA" if up else "SIN CRUCE","rsi":r[i],"m":m,"s":s,"h":h,"emas":[e8,e13,e20,e50],"r":r,"atr":atr[i],"macd_far":macd_far,"volume_impulse":volume_impulse}
 
 def chart(d,a,symbol):
     v=d[-100:]; off=len(d)-len(v); x=list(range(len(v)))
