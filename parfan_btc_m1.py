@@ -12,6 +12,7 @@ SYMBOL = "BTC-USDT"
 TZ = timezone(timedelta(hours=-3))
 LEFT = RIGHT = 2
 CANDLES = 90
+M5_CANDLES = 120
 H1_CANDLES = 200
 TIMEFRAMES = {"1m": {"label": "M1", "ms": 60_000, "limit": 250}, "5m": {"label": "M5", "ms": 300_000, "limit": 250}, "15m": {"label": "M15", "ms": 900_000, "limit": 250}, "1h": {"label": "H1", "ms": 3_600_000, "limit": 1000}}
 
@@ -223,7 +224,7 @@ def analyze_h1(data):
 def draw(data, state, label, interval):
     # Estética inspirada en TradingView móvil: fondo negro, velas finas cyan/rojo,
     # escala derecha amplia y niveles estructurales discretos y legibles.
-    visible_count = H1_CANDLES if interval == '1h' else CANDLES
+    visible_count = H1_CANDLES if interval == '1h' else M5_CANDLES if interval == '5m' else CANDLES
     view = data[-visible_count:]
     offset = len(data) - len(view)
     fig = plt.figure(figsize=(9, 16), facecolor="#000000")
