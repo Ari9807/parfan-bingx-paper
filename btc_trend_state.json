@@ -2,31 +2,223 @@
   "timeframes": {
     "M1": {
       "trend": "BAJISTA",
-      "level": 46812.3,
-      "close": 46605.8,
-      "candle_time": 1797800580000,
-      "updated_at": "2026-12-20T21:04:38.306112+00:00"
+      "level": 46700.3,
+      "close": 46662.2,
+      "candle_time": 1797801180000,
+      "swing_bos": {
+        "type": "SWING_BOS",
+        "direction": "BAJISTA",
+        "index": 281,
+        "time": 1797800160000,
+        "level": 46609.7,
+        "close": 46605.2
+      },
+      "swing_choch": {
+        "type": "SWING_CHoCH",
+        "direction": "BAJISTA",
+        "index": 228,
+        "time": 1797796980000,
+        "level": 46842.2,
+        "close": 46839.4
+      },
+      "internal_bos": {
+        "type": "INTERNAL_BOS",
+        "direction": "BAJISTA",
+        "index": 281,
+        "time": 1797800160000,
+        "level": 46609.7,
+        "close": 46605.2
+      },
+      "internal_choch": {
+        "type": "INTERNAL_CHoCH",
+        "direction": "BAJISTA",
+        "index": 296,
+        "time": 1797801060000,
+        "level": 46652.3,
+        "close": 46645.7
+      },
+      "liquidity_sweep": {
+        "type": "SWEEP",
+        "direction": "ALCISTA",
+        "index": 298,
+        "time": 1797801180000,
+        "level": 46652.3,
+        "close": 46662.2
+      },
+      "sweep_choch": {
+        "type": "SWEEP_CHOCH",
+        "direction": "ALCISTA",
+        "index": 231,
+        "time": 1797797160000,
+        "level": 46879.5,
+        "close": 46905.2
+      },
+      "updated_at": "2026-12-20T21:14:19.880951+00:00"
     },
     "M5": {
       "trend": "BAJISTA",
-      "level": 46921.4,
-      "close": 46568.1,
-      "candle_time": 1797800100000,
-      "updated_at": "2026-12-20T21:04:38.306152+00:00"
+      "level": 46933.8,
+      "close": 46656.4,
+      "candle_time": 1797800700000,
+      "swing_bos": {
+        "type": "SWING_BOS",
+        "direction": "ALCISTA",
+        "index": 247,
+        "time": 1797785400000,
+        "level": 46581.0,
+        "close": 46718.5
+      },
+      "swing_choch": {
+        "type": "SWING_CHoCH",
+        "direction": "BAJISTA",
+        "index": 290,
+        "time": 1797798300000,
+        "level": 46823.2,
+        "close": 46821.6
+      },
+      "internal_bos": {
+        "type": "INTERNAL_BOS",
+        "direction": "BAJISTA",
+        "index": 295,
+        "time": 1797799800000,
+        "level": 46694.4,
+        "close": 46642.6
+      },
+      "internal_choch": {
+        "type": "INTERNAL_CHoCH",
+        "direction": "BAJISTA",
+        "index": 290,
+        "time": 1797798300000,
+        "level": 46823.2,
+        "close": 46821.6
+      },
+      "liquidity_sweep": {
+        "type": "SWEEP",
+        "direction": "ALCISTA",
+        "index": 294,
+        "time": 1797799500000,
+        "level": 46694.4,
+        "close": 46701.1
+      },
+      "sweep_choch": {
+        "type": "SWEEP_CHOCH",
+        "direction": "BAJISTA",
+        "index": 290,
+        "time": 1797798300000,
+        "level": 46823.2,
+        "close": 46821.6
+      },
+      "updated_at": "2026-12-20T21:14:19.880979+00:00"
     },
     "M15": {
       "trend": "BAJISTA",
       "level": 46968.2,
       "close": 46568.1,
       "candle_time": 1797799500000,
-      "updated_at": "2026-12-20T21:04:38.306156+00:00"
+      "swing_bos": {
+        "type": "SWING_BOS",
+        "direction": "ALCISTA",
+        "index": 267,
+        "time": 1797771600000,
+        "level": 46627.8,
+        "close": 47077.9
+      },
+      "swing_choch": {
+        "type": "SWING_CHoCH",
+        "direction": "BAJISTA",
+        "index": 298,
+        "time": 1797799500000,
+        "level": 46644.3,
+        "close": 46568.1
+      },
+      "internal_bos": {
+        "type": "INTERNAL_BOS",
+        "direction": "BAJISTA",
+        "index": 223,
+        "time": 1797732000000,
+        "level": 46794.0,
+        "close": 46789.1
+      },
+      "internal_choch": {
+        "type": "INTERNAL_CHoCH",
+        "direction": "BAJISTA",
+        "index": 298,
+        "time": 1797799500000,
+        "level": 46644.3,
+        "close": 46568.1
+      },
+      "liquidity_sweep": {
+        "type": "SWEEP",
+        "direction": "BAJISTA",
+        "index": 291,
+        "time": 1797793200000,
+        "level": 46858.7,
+        "close": 46854.2
+      },
+      "sweep_choch": {
+        "type": "SWEEP_CHOCH",
+        "direction": "BAJISTA",
+        "index": 298,
+        "time": 1797799500000,
+        "level": 46644.3,
+        "close": 46568.1
+      },
+      "updated_at": "2026-12-20T21:14:19.880985+00:00"
     },
     "H1": {
-      "trend": "ALCISTA",
-      "level": 44000.0,
+      "trend": "BAJISTA",
+      "level": 47407.4,
       "close": 46568.1,
       "candle_time": 1797796800000,
-      "updated_at": "2026-12-20T21:04:38.306158+00:00"
+      "swing_bos": {
+        "type": "SWING_BOS",
+        "direction": "BAJISTA",
+        "index": 242,
+        "time": 1797595200000,
+        "level": 44320.2,
+        "close": 44304.7
+      },
+      "swing_choch": {
+        "type": "SWING_CHoCH",
+        "direction": "BAJISTA",
+        "index": 292,
+        "time": 1797775200000,
+        "level": 46229.6,
+        "close": 46154.2
+      },
+      "internal_bos": {
+        "type": "INTERNAL_BOS",
+        "direction": "BAJISTA",
+        "index": 281,
+        "time": 1797735600000,
+        "level": 46566.6,
+        "close": 46480.9
+      },
+      "internal_choch": {
+        "type": "INTERNAL_CHoCH",
+        "direction": "BAJISTA",
+        "index": 292,
+        "time": 1797775200000,
+        "level": 46229.6,
+        "close": 46154.2
+      },
+      "liquidity_sweep": {
+        "type": "SWEEP",
+        "direction": "ALCISTA",
+        "index": 293,
+        "time": 1797778800000,
+        "level": 46229.6,
+        "close": 46358.9
+      },
+      "sweep_choch": {
+        "type": "SWEEP_CHOCH",
+        "direction": "ALCISTA",
+        "index": 245,
+        "time": 1797606000000,
+        "level": 45068.2,
+        "close": 45351.7
+      },
+      "updated_at": "2026-12-20T21:14:19.880987+00:00"
     }
   }
 }
