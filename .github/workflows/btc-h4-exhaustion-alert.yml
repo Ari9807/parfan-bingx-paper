@@ -40,5 +40,5 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          TEST_MODE: "false"
+          TEST_MODE: ${{ github.event_name == 'push' && github.event.head_commit.message == 'Enable one-time Telegram visual test' }}
         run: python btc_h4_exhaustion_alert.py
