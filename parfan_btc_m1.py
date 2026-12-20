@@ -39,8 +39,8 @@ def fetch(interval, interval_ms, limit=250):
     data = [out[k] for k in sorted(out)]
     if len(data) < min(80, limit):
         raise RuntimeError(f"Velas cerradas insuficientes en {interval}: {len(data)}")
-    if interval == "1h" and len(data) < 1000:
-        raise RuntimeError(f"H1 requiere 1000 velas cerradas; BingX devolvió {len(data)}")
+    if interval == "1h" and len(data) < 999:
+        raise RuntimeError(f"H1 requiere al menos 999 velas cerradas; BingX devolvió {len(data)}")
     return data
 
 def pivots(data):
@@ -317,7 +317,7 @@ def process(interval, config, forced):
         elif interval == "1h":
             target = state.get("target")
             target_line = f"Próximo nivel: {target[1]:,.2f}" if target else "Próximo nivel: no identificado"
-            caption = (f"PARFAN BTC H1 · ESTRUCTURA {state['bias']} · 1000 velas cerradas\n"
+            caption = (f"PARFAN BTC H1 · ESTRUCTURA {state['bias']} · 999 velas cerradas\n"
                        f"Precio: {data[-1]['close']:,.2f}\n{target_line}")
         elif interval == '15m':
             caption = (f"PARFAN BTC {label} · ESTRUCTURA {state['bias']}\n"
