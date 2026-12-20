@@ -1,4 +1,4 @@
-import json, os, time, urllib.parse, urllib.request
+import csv, json, os, time, urllib.parse, urllib.request
 from datetime import datetime, timezone, timedelta
 import matplotlib
 matplotlib.use("Agg")
@@ -151,6 +151,45 @@ def send(caption):
     with urllib.request.urlopen(req,timeout=30) as r: result=json.loads(r.read().decode())
     if not result.get("ok"): raise RuntimeError(result)
 
+def update_tracking(state,symbol,d,a,candle_time):
+    events=state.setdefault("events",[])
+    key=symbol+":"+str(candle_time)
+    if not any(e.get("id")==key for e in events) and a["cross"]!="SIN CRUCE":
+        events.append({"id":key,"symbol":symbol,"time":candle_time,
+                       "cross":a["cross"],"side":a["side"],
+                       "entry":d[-1]["close"],"rsi":a["rsi"],
+                       "rsi_confirmed":a["rsi_confirmed"],
+                       "outcomes":{}})
+        print("TRACKED CROSS",symbol,a["cross"],"signal",a["side"],"entry",d[-1]["close"])
+    by_time={k["time"]:k for k in d}
+    for e in events:
+        if e.get("symbol")!=symbol or e.get("side") not in ("LONG","SHORT"):
+            continue
+        for bars in (1,3,6):
+            label=str(bars)+"_H4"
+            target_time=e["time"]+bars*14400000
+            if label not in e["outcomes"] and target_time in by_time:
+                price=by_time[target_time]["close"]
+                raw=(price/e["entry"]-1)*100 if e["entry"] else 0
+                directed=raw if e["side"]=="LONG" else -raw
+                e["outcomes"][label]={"close":price,"directional_return_pct":round(directed,4)}
+                print("OUTCOME",e["symbol"],e["side"],label,"directional_return_pct",round(directed,4))
+    # Keep a bounded history to prevent state/cache growth.
+    state["events"]=events[-1000:]
+
+
+def write_tracking_csv(state):
+    fields=["id","symbol","time","cross","side","entry","rsi","rsi_confirmed",
+            "1_H4","3_H4","6_H4"]
+    with open("btc_h4_signal_log.csv","w",newline="") as f:
+        w=csv.DictWriter(f,fieldnames=fields); w.writeheader()
+        for e in state.get("events",[]):
+            row={k:e.get(k,"") for k in fields[:8]}
+            for bars in (1,3,6):
+                row[str(bars)+"_H4"]=e.get("outcomes",{}).get(str(bars)+"_H4",{}).get("directional_return_pct","")
+            w.writerow(row)
+
+
 def main():
     try:
         with open(STATE,"r") as f: state=json.load(f)
@@ -158,6 +197,7 @@ def main():
     if "last_closed_candle" in state and "symbols" not in state:
         state={"symbols":{"BTC-USDT":state["last_closed_candle"]}}
     processed=state.setdefault("symbols",{})
+    state.setdefault("events",[])
     symbols_to_check = SYMBOLS[:1] if os.environ.get("TEST_MODE") == "true" else SYMBOLS
     for index,symbol in enumerate(symbols_to_check):
         try:
@@ -166,6 +206,7 @@ def main():
                 time.sleep(3)
             d=fetch(symbol); a=analyze(d); candle=d[-1]["time"]
             last=processed.get(symbol)
+            update_tracking(state,symbol,d,a,candle)
             print(symbol,"H4 closed candle",candle,"MACD",a["cross"],"RSI",a["rsi"],"signal",a["side"])
             if os.environ.get("TEST_MODE") == "true":
                 a["side"]="TEST"
@@ -182,6 +223,7 @@ def main():
             processed[symbol]=candle
         except Exception as e:
             print("ERROR",symbol,repr(e))
-    with open(STATE,"w") as f: json.dump({"symbols":processed},f)
+    write_tracking_csv(state)
+    with open(STATE,"w") as f: json.dump(state,f)
 
 if __name__=="__main__": main()
