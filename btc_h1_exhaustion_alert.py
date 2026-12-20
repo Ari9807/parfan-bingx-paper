@@ -1,4 +1,4 @@
-import json, os, urllib.parse, urllib.request
+import json, os, time, urllib.parse, urllib.request
 from datetime import datetime, timezone, timedelta
 import matplotlib
 matplotlib.use("Agg")
@@ -13,8 +13,32 @@ SYMBOLS=["BTC-USDT","ETH-USDT","LTC-USDT","TAO-USDT","XRP-USDT","ADA-USDT"]
 def fetch(symbol):
     q=urllib.parse.urlencode({"symbol":symbol,"interval":"1h","limit":250})
     req=urllib.request.Request(API+"?"+q,headers={"User-Agent":"BTC-H1-Exhaustion/1.0"})
-    with urllib.request.urlopen(req,timeout=25) as r: p=json.loads(r.read().decode())
-    if p.get("code")!=0: raise RuntimeError(p)
+    # Retry BingX rate limits and transient network errors with increasing delays.
+    delays=(0,5,10,20)
+    last_error=None
+    for attempt,delay in enumerate(delays):
+        if delay:
+            print("RETRY",symbol,"attempt",attempt+1,"waiting",delay,"seconds")
+            time.sleep(delay)
+        try:
+            with urllib.request.urlopen(req,timeout=25) as r:
+                p=json.loads(r.read().decode())
+            if p.get("code")==0:
+                break
+            last_error=RuntimeError(p)
+            if p.get("code") not in (100410,100429):
+                raise last_error
+        except urllib.error.HTTPError as e:
+            payload=e.read().decode(errors="replace")
+            last_error=RuntimeError("HTTP %s: %s"%(e.code,payload))
+            if e.code not in (429,500,502,503,504):
+                raise last_error
+        except (urllib.error.URLError,TimeoutError) as e:
+            last_error=e
+        if attempt==len(delays)-1:
+            raise last_error
+    else:
+        raise last_error or RuntimeError("BingX request failed")
     now=int(datetime.now(timezone.utc).timestamp()*1000); rows={}
     for r in p.get("data",[]):
         if isinstance(r,dict):
@@ -134,8 +158,11 @@ def main():
         state={"symbols":{"BTC-USDT":state["last_closed_candle"]}}
     processed=state.setdefault("symbols",{})
     symbols_to_check = SYMBOLS[:1] if os.environ.get("TEST_MODE") == "true" else SYMBOLS
-    for symbol in symbols_to_check:
+    for index,symbol in enumerate(symbols_to_check):
         try:
+            # Space out requests to reduce BingX rate-limit responses.
+            if index:
+                time.sleep(3)
             d=fetch(symbol); a=analyze(d); candle=d[-1]["time"]
             last=processed.get(symbol)
             print(symbol,"H1 closed candle",candle,"MACD",a["cross"],"RSI",a["rsi"],"signal",a["side"])
