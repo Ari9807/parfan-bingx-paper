@@ -38,29 +38,52 @@ def pivots(cs):
     return hs,ls
 
 def analyze(cs):
-    hs,ls=pivots(cs); bias="LATERAL"; last_break=None; last_idx=-1
-    # Recorre solo velas cerradas; una ruptura requiere cierre cruzando nivel.
-    for i in range(1,len(cs)):
-        ph=[p for p in hs if p[0]+3<i]
-        pl=[p for p in ls if p[0]+3<i]
-        if ph:
-            level=ph[-1][1]
-            if cs[i-1]["c"]<=level and cs[i]["c"]>level:
-                bias="ALCISTA"; last_break=(i,level); last_idx=i
-        if pl:
-            level=pl[-1][1]
-            if cs[i-1]["c"]>=level and cs[i]["c"]<level:
-                bias="BAJISTA"; last_break=(i,level); last_idx=i
-    if bias=="LATERAL" and len(hs)>=2 and len(ls)>=2:
-        if hs[-1][1]>hs[-2][1] and ls[-1][1]>ls[-2][1]: bias="ALCISTA"
-        elif hs[-1][1]<hs[-2][1] and ls[-1][1]<ls[-2][1]: bias="BAJISTA"
-    if bias=="ALCISTA":
-        protected=[p for p in ls if p[0]+3<len(cs)]
-    elif bias=="BAJISTA":
-        protected=[p for p in hs if p[0]+3<len(cs)]
-    else: protected=[]
-    return {"trend":bias,"level":protected[-1][1] if protected else None,
-            "close":cs[-1]["c"],"candle_time":cs[-1]["t"]}
+    highs, lows = pivots(cs)
+    events = []
+
+    # Un swing solo queda disponible cuando ya cerraron sus 3 velas derechas.
+    for i in range(1, len(cs)):
+        available_highs = [p for p in highs if p[0] + 3 < i]
+        available_lows = [p for p in lows if p[0] + 3 < i]
+
+        if available_highs:
+            _, swing_high = available_highs[-1]
+            if cs[i-1]["c"] <= swing_high < cs[i]["c"]:
+                # En CHoCH alcista, el nivel protegido es el último mínimo
+                # confirmado ANTES de la ruptura alcista.
+                protected = available_lows[-1][1] if available_lows else None
+                events.append((i, "ALCISTA", protected, swing_high))
+
+        if available_lows:
+            _, swing_low = available_lows[-1]
+            if cs[i-1]["c"] >= swing_low > cs[i]["c"]:
+                # En CHoCH bajista, el nivel protegido es el último máximo
+                # confirmado ANTES del BOS bajista, no un máximo posterior.
+                protected = available_highs[-1][1] if available_highs else None
+                events.append((i, "BAJISTA", protected, swing_low))
+
+    if events:
+        _, trend, protected_level, _ = events[-1]
+        level = protected_level
+    else:
+        # Sin ruptura detectada en el histórico: estimar sesgo por secuencia
+        # de dos máximos y dos mínimos confirmados, sin llamarlo CHoCH.
+        trend = "LATERAL"
+        level = None
+        if len(highs) >= 2 and len(lows) >= 2:
+            if highs[-1][1] > highs[-2][1] and lows[-1][1] > lows[-2][1]:
+                trend = "ALCISTA"
+                level = lows[-1][1]
+            elif highs[-1][1] < highs[-2][1] and lows[-1][1] < lows[-2][1]:
+                trend = "BAJISTA"
+                level = highs[-1][1]
+
+    return {
+        "trend": trend,
+        "level": level,
+        "close": cs[-1]["c"],
+        "candle_time": cs[-1]["t"],
+    }
 
 def render(results):
     from PIL import Image,ImageDraw,ImageFont
