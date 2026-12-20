@@ -245,7 +245,7 @@ def nearest_target(result):
     return None, None
 
 
-def draw_chart(tf, result):
+def draw_chart(tf, result, output_path=None, test_mode=False):
     data_all = result["data"]
     structure = result["structure"]
     chart_start = max(0, len(data_all) - CHART_CANDLES)
@@ -289,6 +289,10 @@ def draw_chart(tf, result):
     fig.text(0.50, 0.910, "ANÁLISIS DE ESTRUCTURA",
              ha="center", va="center", color="#eaf7ff",
              fontsize=15, fontweight="bold")
+    if test_mode:
+        fig.text(0.50, 0.775, "PRUEBA SIMULADA — NO ES PRECIO EN VIVO",
+                 ha="center", va="center", color="#ffcf4a",
+                 fontsize=10, fontweight="bold")
     fig.text(0.50, 0.815, tf_label, ha="center", va="center",
              color="#ffffff", fontsize=20, fontweight="bold",
              bbox=dict(boxstyle="round,pad=0.55", fc="#061522",
@@ -418,9 +422,89 @@ def draw_chart(tf, result):
     fig.text(0.50, 0.045, "PARFAN BTC  •  ANÁLISIS TÉCNICO",
              ha="center", va="center", color="#37caff", fontsize=10,
              fontweight="bold")
-    fig.savefig(CHART_FILES[tf], dpi=180, facecolor=fig.get_facecolor(),
+    fig.savefig(output_path or CHART_FILES[tf], dpi=180, facecolor=fig.get_facecolor(),
                 format="png")
     plt.close(fig)
+
+
+def make_synthetic_test_result(tf, direction):
+    """Construye un escenario gráfico sintético; nunca consulta ni usa el precio real."""
+    interval_ms = TIMEFRAMES[tf]
+    now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+    data = []
+    bullish = direction == "ALCISTA"
+    for i in range(CHART_CANDLES):
+        wave = 190.0 * __import__("math").sin(i * 0.47)
+        if bullish:
+            close = 91000.0 + i * 8.0 + wave
+        else:
+            close = 99000.0 - i * 8.0 + wave
+        open_price = close - (24.0 if i % 2 == 0 else -24.0)
+        high = max(open_price, close) + 55.0
+        low = min(open_price, close) - 55.0
+        data.append({
+            "time": now_ms - (CHART_CANDLES - 1 - i) * interval_ms,
+            "open": open_price, "high": high, "low": low,
+            "close": close, "volume": 1.0
+        })
+
+    if bullish:
+        # Ruptura alcista confirmada de un máximo previo; BOS nace en el mínimo del impulso.
+        broken_level, origin_price = 91600.0, 90780.0
+        data[-1]["close"] = max(data[-1]["close"], broken_level + 260.0)
+        data[-1]["high"] = max(data[-1]["high"], data[-1]["close"] + 55.0)
+        bias, trend = "BULLISH", "ALCISTA"
+        highs = [(82, broken_level), (94, 92400.0), (97, 92700.0)]
+        lows = [(75, origin_price), (88, 91300.0)]
+        origin_index, pivot_index = 75, 82
+        target_levels = (93000.0, 90000.0)
+        event_direction = "ALCISTA"
+    else:
+        # Ruptura bajista confirmada de un mínimo previo; BOS nace en el máximo del impulso.
+        broken_level, origin_price = 98400.0, 99220.0
+        data[-1]["close"] = min(data[-1]["close"], broken_level - 260.0)
+        data[-1]["low"] = min(data[-1]["low"], data[-1]["close"] - 55.0)
+        bias, trend = "BEARISH", "BAJISTA"
+        highs = [(75, origin_price), (88, 98600.0)]
+        lows = [(82, broken_level), (94, 97800.0), (97, 97500.0)]
+        origin_index, pivot_index = 75, 82
+        target_levels = (100000.0, 97000.0)
+        event_direction = "BAJISTA"
+
+    event = {
+        "type": "CHoCH", "direction": event_direction,
+        "broken_level": broken_level, "origin_index": origin_index,
+        "origin_price": origin_price, "pivot_index": pivot_index,
+        "break_index": len(data) - 1, "time": data[-1]["time"]
+    }
+    structure = {
+        "bias": bias, "highs": highs, "lows": lows,
+        "last_bos": None, "last_choch": event, "event": event
+    }
+    return {
+        "data": data, "trend": trend, "ema20": [], "ema50": [],
+        "structure": structure, "candle_time": data[-1]["time"],
+        "test_target": target_levels
+    }
+
+
+def send_six_directional_test_images():
+    """Envía 2 direcciones x 3 temporalidades sin consultar BingX ni tocar el estado real."""
+    sent = 0
+    for tf in TIMEFRAMES:
+        for direction in ("ALCISTA", "BAJISTA"):
+            result = make_synthetic_test_result(tf, direction)
+            filename = f"parfan_test_{direction.lower()}_{tf}.png"
+            draw_chart(tf, result, output_path=filename, test_mode=True)
+            caption = (
+                f"PRUEBA VISUAL SIMULADA — BTC/USDT — {tf.upper()} — {direction}\\n"
+                "BOS: origen del impulso | CHoCH: nivel y vela de ruptura\\n"
+                "Datos sintéticos. No representa mercado en vivo ni genera operaciones."
+            )
+            send_telegram_photo(filename, caption)
+            print(f"PRUEBA enviada: {direction} {tf}")
+            sent += 1
+    print(f"PRUEBA COMPLETADA: {sent}/6 imágenes enviadas a Telegram.")
 
 
 def load_state():
@@ -475,6 +559,12 @@ def caption_for(tf, result, event, trend_changed):
 
 
 def main():
+    force_test = os.environ.get("FORCE_TELEGRAM_TEST", "").strip().lower() in ("1", "true", "yes", "on")
+    if force_test:
+        # Modo aislado: seis gráficos sintéticos, sin llamadas a BingX y sin cambiar el estado real.
+        send_six_directional_test_images()
+        return
+
     previous = load_state()
     results, errors = {}, []
     for tf, interval_ms in TIMEFRAMES.items():
@@ -486,7 +576,6 @@ def main():
     if len(results) != len(TIMEFRAMES):
         raise RuntimeError("Analisis incompleto; no se envian imagenes ni se actualiza estado. " + "; ".join(errors))
 
-    # Excluye rangos, consolidaciones y temporalidades sin estructura direccional confirmada.
     eligible = {tf: result for tf, result in results.items() if has_directional_structure(result)}
     updated = dict(previous)
     initial = not any(tf in previous for tf in TIMEFRAMES)
@@ -498,7 +587,6 @@ def main():
         updated[tf] = {"trend": result["trend"], "event_key": key or old.get("event_key"),
                        "candle_time": result["candle_time"]}
 
-    force_test = os.environ.get("FORCE_TELEGRAM_TEST", "").strip().lower() in ("1", "true", "yes", "on")
     if not eligible:
         print("Sin estructuras alcistas o bajistas confirmadas. No se generan ni envian imagenes.")
         save_state(updated)
@@ -511,18 +599,15 @@ def main():
         key = event_key(event)
         event_changes[tf] = bool(key and key != old.get("event_key"))
 
-    should_send = force_test or initial or any(trend_changes.values()) or any(event_changes.values())
+    should_send = initial or any(trend_changes.values()) or any(event_changes.values())
     if should_send:
-        # Solo genera gráficos direccionales; los laterales no se dibujan ni se envian.
         for tf, result in eligible.items():
             draw_chart(tf, result)
         for tf, result in eligible.items():
             event = result["structure"].get("event") if event_changes[tf] else None
             caption = caption_for(tf, result, event, trend_changes[tf])
-            if force_test:
-                caption = "PRUEBA MANUAL — " + caption
             send_telegram_photo(CHART_FILES[tf], caption)
-            print(f"Imagen {tf} enviada a Telegram" + (" (prueba manual)" if force_test else ""))
+            print(f"Imagen {tf} enviada a Telegram")
     else:
         print("Sin cambios direccionales ni BOS/CHoCH nuevos. No se envian alertas.")
 
