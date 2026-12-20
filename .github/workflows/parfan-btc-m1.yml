@@ -36,7 +36,7 @@ jobs:
           python-version: "3.11"
       - name: Instalar dependencias
         run: pip install "matplotlib>=3.8,<4"
-      - name: Analizar BTC M1, M5, M15 y H1 (1000 velas cerradas) y enviar alertas
+      - name: Analizar BTC M1, M5, M15 y H1 (hasta 999 velas cerradas) y enviar alertas
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -46,8 +46,8 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add parfan_m1_state.json parfan_m5_state.json parfan_m15_state.json parfan_h1_state.json
-          git diff --cached --quiet || git commit -m "Actualizar estados Parfan BTC M1 M5 M15"
+          git add -A
+          git diff --cached --quiet || git commit -m "Actualizar estados Parfan BTC M1 M5 M15 H1"
           git pull --rebase origin main
           git push origin HEAD:main
 
