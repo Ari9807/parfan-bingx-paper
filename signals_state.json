@@ -15,9 +15,7 @@
     "stage": 0
   },
   "DOGE-USDT_sequence": {
-    "stage": 2,
-    "side": "SHORT",
-    "signal_time_ms": 1797772200000
+    "stage": 0
   },
   "SOL-USDT_sequence": {
     "stage": 0
@@ -41,7 +39,7 @@
     "stage": 1,
     "side": "SHORT",
     "h1_close_ms": 1797753600000,
-    "last_m5_checked_ms": 1797774000000,
+    "last_m5_checked_ms": 1797777000000,
     "threshold_5m": 75.0,
     "rsi1h": 78.38309519375514
   }
