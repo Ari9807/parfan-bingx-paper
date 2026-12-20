@@ -1,0 +1,95 @@
+name: Enviar ejemplo BTC Trend a Telegram
+
+on:
+  push:
+    paths:
+      - ".github/workflows/btc-trend-ejemplo-telegram.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  enviar-ejemplo:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Crear imagen de ejemplo
+        run: |
+          python -m pip install --quiet pillow
+          cat > crear_imagen.py <<'PY'
+          from PIL import Image, ImageDraw, ImageFont, ImageFilter
+          import math
+
+          W, H = 1200, 1320
+          im = Image.new("RGB", (W,H), (3,8,18))
+          px = im.load()
+          for y in range(H):
+              for x in range(W):
+                  glow = max(0, 1-math.sqrt(((x-600)/850)**2+((y-650)/900)**2))
+                  px[x,y] = (int(3+2*glow), int(8+18*glow), int(18+38*glow))
+          d = ImageDraw.Draw(im)
+
+          def font(size, bold=True):
+              path = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+              return ImageFont.truetype(path, size)
+
+          blue=(0,160,255); cyan=(0,220,255); white=(245,249,255)
+          green=(0,245,105); red=(255,55,60)
+          def centered(text, y, f, fill):
+              box=d.textbbox((0,0),text,font=f)
+              d.text(((W-(box[2]-box[0]))/2,y),text,font=f,fill=fill)
+
+          # Neon frame
+          for inset, width, alpha in [(18,5,255),(27,2,180)]:
+              d.rounded_rectangle((inset,inset,W-inset,H-inset), radius=38, outline=blue if inset==18 else cyan, width=width)
+          centered("BTC TREND ANALYZER", 42, font(54), white)
+          centered("BTC/USDT  •  CAMBIOS DE ESTRUCTURA", 142, font(38), white)
+          d.rounded_rectangle((185,220,1015,292), radius=24, outline=cyan, width=4)
+          centered("ESTADO ACTUAL DE TENDENCIAS", 233, font(31), (210,240,255))
+
+          # Header
+          d.rounded_rectangle((48,325,1152,425), radius=20, fill=(7,19,35), outline=(90,135,165), width=2)
+          d.line((350,325,350,425), fill=(80,130,160), width=2)
+          d.line((710,325,710,425), fill=(80,130,160), width=2)
+          centered("TEMPORALIDAD", 354, font(27), white)
+          d.text((418,354),"TENDENCIA",font=font(29),fill=white)
+          d.text((760,344),"NIVEL DE RUPTURA",font=font(25),fill=white)
+          d.text((752,380),"PARA CAMBIO DE ESTRUCTURA",font=font(18),fill=white)
+
+          rows=[
+            ("M1","ALCISTA","Ruptura bajista:","▼ 46,218.5",green,red),
+            ("M5","BAJISTA","Ruptura alcista:","▲ 46,739.0",red,green),
+            ("M15","BAJISTA","Ruptura alcista:","▲ 47,120.0",red,green),
+            ("H1","ALCISTA","Ruptura bajista:","▼ 44,980.0",green,red),
+          ]
+          y0=445
+          for i,(tf,state,label,level,statecol,levelcol) in enumerate(rows):
+              y=y0+i*195
+              d.rounded_rectangle((48,y,1152,y+176),radius=24,fill=(4,12,24),outline=blue,width=3)
+              d.rounded_rectangle((62,y+15,330,y+160),radius=20,fill=(5,24,46),outline=(0,135,255),width=4)
+              b=d.textbbox((0,0),tf,font=font(66))
+              d.text((196-(b[2]-b[0])/2,y+47),tf,font=font(66),fill=white)
+              d.rounded_rectangle((365,y+22,700,y+154),radius=22,fill=(5,20,20) if state=="ALCISTA" else (28,8,12),outline=statecol,width=5)
+              arrow="↗" if state=="ALCISTA" else "↘"
+              d.text((390,y+50),arrow,font=font(58),fill=statecol)
+              d.text((480,y+63),state,font=font(36),fill=white)
+              d.text((755,y+32),label,font=font(27),fill=levelcol)
+              d.text((790,y+78),level,font=font(43),fill=white)
+
+          centered("EJEMPLO VISUAL • PRECIOS FICTICIOS", 1240, font(20), (160,195,220))
+          im.save("btc_trend_ejemplo.jpg", quality=95)
+          PY
+          python crear_imagen.py
+
+      - name: Enviar imagen a Telegram
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          test -n "$TELEGRAM_BOT_TOKEN"
+          test -n "$TELEGRAM_CHAT_ID"
+          curl --fail --silent --show-error \
+            -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendPhoto" \
+            -F "chat_id=${TELEGRAM_CHAT_ID}" \
+            -F "photo=@btc_trend_ejemplo.jpg" \
+            -F "caption=BTC TREND ANALYZER — ejemplo de formato. Los precios son ficticios."
