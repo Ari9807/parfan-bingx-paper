@@ -1,3 +1,4 @@
+# Solicitud de prueba manual M5/M15: mantener filtro de estructura direccional.
 # Diseño aprobado: cartel de tendencia elevado, BOS/CHoCH con trazado estructural.
 # -*- coding: utf-8 -*-
 """Parfan BTC Trend Analyzer — BTC-USDT / M5, M15, H1.
