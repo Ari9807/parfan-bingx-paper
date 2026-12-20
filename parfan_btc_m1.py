@@ -14,6 +14,7 @@ LEFT = RIGHT = 2
 CANDLES = 90
 M5_CANDLES = 120
 H1_CANDLES = 999
+H1_VISIBLE_CANDLES = 120
 TIMEFRAMES = {"1m": {"label": "M1", "ms": 60_000, "limit": 250}, "5m": {"label": "M5", "ms": 300_000, "limit": 250}, "15m": {"label": "M15", "ms": 900_000, "limit": 250}, "1h": {"label": "H1", "ms": 3_600_000, "limit": 1000}}
 
 def fetch(interval, interval_ms, limit=250):
@@ -120,7 +121,7 @@ def analyze_m15(data):
     return {'bias': bias, 'event': events[-1] if events else None, 'events': events}
 
 def analyze_h1(data):
-    """H1: estructura principal por swings confirmados y rupturas por cierre."""
+    """H1 desde cero: 999 cierres para contexto, swings confirmados y rupturas por cierre."""
     left = right = 3
     highs, lows = [], []
     for i in range(left, len(data)-right):
@@ -130,86 +131,90 @@ def analyze_h1(data):
         if all(lo < data[j]["low"] for j in range(i-left, i+right+1) if j != i):
             lows.append((i, lo))
 
-    high_by_index = {p[0]: p for p in highs}
-    low_by_index = {p[0]: p for p in lows}
-    active_high = active_low = None
-    used_high, used_low = set(), set()
-    trend = None
-    protected_low = protected_high = None
-    events = []
+    highs_at = {p[0]: p for p in highs}
+    lows_at = {p[0]: p for p in lows}
     confirmed_highs, confirmed_lows = [], []
+    active_high = active_low = None
+    used_highs, used_lows = set(), set()
+    trend = None
+    last_bos = last_choch = None
+    events = []
+    protected_high = protected_low = None
 
     for i, candle in enumerate(data):
-        pivot_index = i - right
-        if pivot_index in high_by_index:
-            active_high = high_by_index[pivot_index]
+        newly_confirmed = i - right
+        if newly_confirmed in highs_at:
+            active_high = highs_at[newly_confirmed]
             confirmed_highs.append(active_high)
-        if pivot_index in low_by_index:
-            active_low = low_by_index[pivot_index]
+        if newly_confirmed in lows_at:
+            active_low = lows_at[newly_confirmed]
             confirmed_lows.append(active_low)
 
-        # Sesgo inicial: requiere dos máximos y dos mínimos confirmados
-        # que muestren una secuencia coherente, no una vela aislada.
-        if trend is None and len(confirmed_highs) >= 2 and len(confirmed_lows) >= 2:
-            h1, h2 = confirmed_highs[-2][1], confirmed_highs[-1][1]
-            l1, l2 = confirmed_lows[-2][1], confirmed_lows[-1][1]
-            if h2 > h1 and l2 > l1:
-                trend = "ALCISTA"
-                protected_low = confirmed_lows[-1]
-            elif h2 < h1 and l2 < l1:
-                trend = "BAJISTA"
-                protected_high = confirmed_highs[-1]
-
-        up = (active_high is not None and active_high[0] not in used_high
+        up = (active_high is not None and active_high[0] not in used_highs
               and i > active_high[0] + right and candle["close"] > active_high[1])
-        down = (active_low is not None and active_low[0] not in used_low
+        down = (active_low is not None and active_low[0] not in used_lows
                 and i > active_low[0] + right and candle["close"] < active_low[1])
 
+        # Una vela que rompe ambos extremos no define dirección por sí sola.
         if up and down:
-            up = candle["close"] - active_high[1] >= active_low[1] - candle["close"]
-            down = not up
+            continue
 
         if up:
+            direction = "ALCISTA"
             kind = "CHoCH" if trend == "BAJISTA" else "BOS"
-            event = {"type":kind,"direction":"ALCISTA","level":active_high[1],
-                     "pivot_index":active_high[0],"break_index":i,
+            event = {"type":kind, "direction":direction, "level":active_high[1],
+                     "pivot_index":active_high[0], "break_index":i,
                      "break_time":candle["time"]}
             events.append(event)
-            used_high.add(active_high[0])
-            trend = "ALCISTA"
-            # El mínimo protegido es el swing low más reciente anterior a la ruptura.
-            prior_lows = [p for p in confirmed_lows if p[0] < i]
-            if prior_lows:
-                protected_low = prior_lows[-1]
+            used_highs.add(active_high[0])
+            trend = direction
+            prior = [p for p in confirmed_lows if p[0] < i]
+            if prior:
+                protected_low = prior[-1]
+            if kind == "BOS":
+                last_bos = event
+            else:
+                last_choch = event
 
         elif down:
+            direction = "BAJISTA"
             kind = "CHoCH" if trend == "ALCISTA" else "BOS"
-            event = {"type":kind,"direction":"BAJISTA","level":active_low[1],
-                     "pivot_index":active_low[0],"break_index":i,
+            event = {"type":kind, "direction":direction, "level":active_low[1],
+                     "pivot_index":active_low[0], "break_index":i,
                      "break_time":candle["time"]}
             events.append(event)
-            used_low.add(active_low[0])
-            trend = "BAJISTA"
-            prior_highs = [p for p in confirmed_highs if p[0] < i]
-            if prior_highs:
-                protected_high = prior_highs[-1]
+            used_lows.add(active_low[0])
+            trend = direction
+            prior = [p for p in confirmed_highs if p[0] < i]
+            if prior:
+                protected_high = prior[-1]
+            if kind == "BOS":
+                last_bos = event
+            else:
+                last_choch = event
 
-    # Si no hubo ruptura, resolver la dirección por los dos últimos swings
-    # completos; no forzar lateralidad por una corrección de corto plazo.
+    # Si no hubo rupturas, clasificar la estructura por los dos últimos pares
+    # de swings confirmados (HH+HL o LH+LL), nunca por el color de la última vela.
     if trend is None and len(highs) >= 2 and len(lows) >= 2:
-        if highs[-1][1] > highs[-2][1] and lows[-1][1] > lows[-2][1]:
+        hh = highs[-1][1] > highs[-2][1]
+        hl = lows[-1][1] > lows[-2][1]
+        lh = highs[-1][1] < highs[-2][1]
+        ll = lows[-1][1] < lows[-2][1]
+        if hh and hl:
             trend = "ALCISTA"
-            protected_low = lows[-1]
-        elif highs[-1][1] < highs[-2][1] and lows[-1][1] < lows[-2][1]:
+        elif lh and ll:
             trend = "BAJISTA"
-            protected_high = highs[-1]
+        else:
+            trend = "LATERAL"
     if trend is None:
         trend = "LATERAL"
 
-    # Mantener solo el BOS más reciente en la dirección vigente y el último CHoCH.
-    last_bos = next((e for e in reversed(events)
-                     if e["type"] == "BOS" and e["direction"] == trend), None)
-    last_choch = next((e for e in reversed(events) if e["type"] == "CHoCH"), None)
+    # El sesgo actual se invalida solo con cierre por debajo/encima del swing protegido.
+    # No se cambia por una mecha ni por un retroceso que no rompa ese nivel.
+    if trend == "ALCISTA" and protected_low and data[-1]["close"] < protected_low[1]:
+        trend = "BAJISTA"
+    elif trend == "BAJISTA" and protected_high and data[-1]["close"] > protected_high[1]:
+        trend = "ALCISTA"
 
     if trend == "ALCISTA":
         candidates = [p for p in highs if p[1] > data[-1]["close"]]
@@ -220,14 +225,20 @@ def analyze_h1(data):
     else:
         target = None
 
-    return {"bias":trend,"event":events[-1] if events else None,"events":events,
-            "last_bos":last_bos,"last_choch":last_choch,"target":target,
-            "protected_low":protected_low,"protected_high":protected_high}
+    # Entregar los últimos eventos realmente confirmados en la secuencia,
+    # no mezclar eventos de direcciones opuestas como si fueran simultáneos.
+    current_bos = next((e for e in reversed(events)
+                        if e["type"] == "BOS" and e["direction"] == trend), None)
+    current_choch = next((e for e in reversed(events)
+                          if e["type"] == "CHoCH"), None)
+    return {"bias":trend, "event":events[-1] if events else None, "events":events,
+            "last_bos":current_bos, "last_choch":current_choch, "target":target,
+            "protected_low":protected_low, "protected_high":protected_high}
 
 def draw(data, state, label, interval):
     # Estética inspirada en TradingView móvil: fondo negro, velas finas cyan/rojo,
     # escala derecha amplia y niveles estructurales discretos y legibles.
-    visible_count = H1_CANDLES if interval == '1h' else M5_CANDLES if interval == '5m' else CANDLES
+    visible_count = H1_VISIBLE_CANDLES if interval == '1h' else M5_CANDLES if interval == '5m' else CANDLES
     view = data[-visible_count:]
     offset = len(data) - len(view)
     fig = plt.figure(figsize=(9, 16), facecolor="#000000")
