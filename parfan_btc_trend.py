@@ -315,11 +315,11 @@ def structure_analysis_h1(data):
                 last_choch = {"type":"CHoCH","direction":"BAJISTA","broken_level":level,
                     "origin_index":origin[0] if origin else max(0,i-1),
                     "origin_price":origin[1] if origin else data[max(0,i-1)]["high"],
-                    "pivot_index":pi[0],"break_index":i,"time":candle["time"]}
+                    "pivot_index":pi,"break_index":i,"time":candle["time"]}
                 bias = "BEARISH"
                 protected_high = origin
                 last_bos = None
-                used_lows.add(pi[0])
+                used_lows.add(pi)
                 continue
 
             # BOS alcista: nuevo máximo estructural; actualizar mínimo protegido
@@ -343,11 +343,11 @@ def structure_analysis_h1(data):
                 last_choch = {"type":"CHoCH","direction":"ALCISTA","broken_level":level,
                     "origin_index":origin[0] if origin else max(0,i-1),
                     "origin_price":origin[1] if origin else data[max(0,i-1)]["low"],
-                    "pivot_index":pi[0],"break_index":i,"time":candle["time"]}
+                    "pivot_index":pi,"break_index":i,"time":candle["time"]}
                 bias = "BULLISH"
                 protected_low = origin
                 last_bos = None
-                used_highs.add(pi[0])
+                used_highs.add(pi)
                 continue
 
             if active_low and active_low[0] not in used_lows and close < active_low[1]:
