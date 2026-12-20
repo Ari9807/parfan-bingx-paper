@@ -393,12 +393,12 @@ def draw_chart(tf, result, output_path=None, test_mode=False):
     # tendencia EMA/ADX general esté lateral o ambos eventos tengan direcciones distintas.
     # En H1, el BOS mostrado es el origen del impulso asociado al CHoCH.
     # No se toma un BOS posterior independiente ni uno del régimen anterior.
-    bos_to_draw = choch if tf == "1h" and choch else bos
+    bos_to_draw = choch if tf in ("1m", "1h") and choch else bos
     if bos_to_draw:
         oi = bos_to_draw.get("origin_index")
         oy = float(bos_to_draw["origin_price"])
         if oi is not None and offset <= oi < len(data_all):
-            direction = choch["direction"] if tf == "1h" and choch else bos_to_draw["direction"]
+            direction = choch["direction"] if tf in ("1m", "1h") and choch else bos_to_draw["direction"]
             bullish = direction == "ALCISTA"
             plotted.append(("bos", f"BOS {direction}", oi-offset,
                             len(data) + 1.0, oy,
