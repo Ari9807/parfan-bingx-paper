@@ -1,0 +1,44 @@
+name: BTC H4 exhaustion alerts
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "*/5 * * * *"
+  push:
+    branches: [main]
+    paths:
+      - "btc_h4_exhaustion_alert.py"
+      - ".github/workflows/btc-h4-exhaustion-alert.yml"
+
+permissions:
+  contents: read
+concurrency:
+  group: btc-h4-exhaustion-alert
+  cancel-in-progress: false
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Restore processed H4 candle state
+        uses: actions/cache@v4
+        with:
+          path: btc_h4_exhaustion_state.json
+          key: btc-h4-exhaustion-${{ github.run_id }}
+          restore-keys: |
+            btc-h4-exhaustion-
+      - name: Install chart dependency
+        run: pip install "matplotlib>=3.8,<4"
+      - name: Check closed H4 candle and send alert if confirmed
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TEST_MODE: "false"
+        run: python btc_h4_exhaustion_alert.py
