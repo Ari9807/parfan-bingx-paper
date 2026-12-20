@@ -2,7 +2,8 @@
 # BTC TREND ANALYZER — BTC/USDT, M1/M5/M15/H1. No trading or orders.
 import json, os, time, urllib.parse, urllib.request
 from pathlib import Path
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
+from smc_structure import analyze
 
 BASE="https://open-api.bingx.com/openApi/swap/v3/quote/klines"
 TFS={"M1":("1m",60000),"M5":("5m",300000),"M15":("15m",900000),"H1":("1h",3600000)}
@@ -51,54 +52,6 @@ def pivots(cs):
         if all(cs[i]["h"]>cs[j]["h"] for j in range(i-3,i+4) if j!=i): hs.append((i,cs[i]["h"]))
         if all(cs[i]["l"]<cs[j]["l"] for j in range(i-3,i+4) if j!=i): ls.append((i,cs[i]["l"]))
     return hs,ls
-
-def analyze(cs):
-    highs, lows = pivots(cs)
-    events = []
-
-    # Un swing solo queda disponible cuando ya cerraron sus 3 velas derechas.
-    for i in range(1, len(cs)):
-        available_highs = [p for p in highs if p[0] + 3 < i]
-        available_lows = [p for p in lows if p[0] + 3 < i]
-
-        if available_highs:
-            _, swing_high = available_highs[-1]
-            if cs[i-1]["c"] <= swing_high < cs[i]["c"]:
-                # En CHoCH alcista, el nivel protegido es el último mínimo
-                # confirmado ANTES de la ruptura alcista.
-                protected = available_lows[-1][1] if available_lows else None
-                events.append((i, "ALCISTA", protected, swing_high))
-
-        if available_lows:
-            _, swing_low = available_lows[-1]
-            if cs[i-1]["c"] >= swing_low > cs[i]["c"]:
-                # En CHoCH bajista, el nivel protegido es el último máximo
-                # confirmado ANTES del BOS bajista, no un máximo posterior.
-                protected = available_highs[-1][1] if available_highs else None
-                events.append((i, "BAJISTA", protected, swing_low))
-
-    if events:
-        _, trend, protected_level, _ = events[-1]
-        level = protected_level
-    else:
-        # Sin ruptura detectada en el histórico: estimar sesgo por secuencia
-        # de dos máximos y dos mínimos confirmados, sin llamarlo CHoCH.
-        trend = "LATERAL"
-        level = None
-        if len(highs) >= 2 and len(lows) >= 2:
-            if highs[-1][1] > highs[-2][1] and lows[-1][1] > lows[-2][1]:
-                trend = "ALCISTA"
-                level = lows[-1][1]
-            elif highs[-1][1] < highs[-2][1] and lows[-1][1] < lows[-2][1]:
-                trend = "BAJISTA"
-                level = highs[-1][1]
-
-    return {
-        "trend": trend,
-        "level": level,
-        "close": cs[-1]["c"],
-        "candle_time": cs[-1]["t"],
-    }
 
 def render(results):
     from PIL import Image,ImageDraw,ImageFont
@@ -153,10 +106,6 @@ def main():
     old=state.get("timeframes",{}); results={}; changed=[]
     for tf,(interval,ms) in TFS.items():
         r=analyze(candles(interval,ms))
-        # Nivel estructural H1 definido por el usuario: mantener 44.000
-        # como invalidación bajista mientras H1 conserve sesgo alcista.
-        if tf == "H1" and r["trend"] == "ALCISTA":
-            r["level"] = 44000.0
         results[tf]=r
         time.sleep(2)  # espaciar consultas para respetar el límite de BingX
         before=old.get(tf,{}).get("trend")
@@ -167,7 +116,9 @@ def main():
     STATE.write_text(json.dumps(state,indent=2)+"\n")
     for tf,r in results.items(): print(tf,r)
     snapshot = SNAPSHOT_FLAG.exists()
-    if changed or snapshot:
+    local_hour = datetime.now(timezone.utc).astimezone(timezone(timedelta(hours=-3))).hour
+    allowed_send_window = local_hour >= 8 or local_hour < 2
+    if (changed or snapshot) and allowed_send_window:
         render(results)
         lines = ["BTC/USDT — " + ("ACTUALIZACIÓN DE TENDENCIAS" if snapshot else "CAMBIO DE TENDENCIA CONFIRMADO")]
         for tf in ("M1","M5","M15","H1"):
@@ -180,6 +131,8 @@ def main():
         send_photo(Path("btc_trend_alert.jpg"),"\n".join(lines))
         SNAPSHOT_FLAG.unlink(missing_ok=True)
         print("Imagen actualizada enviada a Telegram.")
+    elif changed or snapshot:
+        print("Cambios detectados, pero Telegram bloqueado entre 02:00 y 08:00 ART.")
     else: print("Sin cambios confirmados; no se envía alerta.")
 
 if __name__=="__main__": main()
