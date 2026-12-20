@@ -112,8 +112,8 @@ def draw(data, st):
     ax.axhline(price,color="#ffffff",lw=.8,alpha=.55,ls=":")
         ax.set_xlim(-1,len(view)+2); ax.grid(alpha=.12,color="#9cc5dc")
     ax.tick_params(axis="x",bottom=False,labelbottom=False)
-    ax.tick_params(axis="y",colors="#d5e6f2",labelsize=10,left=False,right=True,
-                   labelleft=False,labelright=True,labelsize=13)
+    ax.tick_params(axis="y",colors="#d5e6f2",labelsize=13,left=False,right=True,
+                   labelleft=False,labelright=True)
     ax.yaxis.tick_right()
     for sp in ax.spines.values(): sp.set_color("#13bdf5")
     ax.set_title("BTC-USDT · velas de 1 minuto cerradas",color="#d9f3ff",pad=14,fontsize=17,weight="bold")
