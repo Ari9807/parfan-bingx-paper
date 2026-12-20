@@ -1,4 +1,4 @@
-name: Parfan BTC M1 + M5
+name: Parfan BTC M1 + M5 + M15
 
 on:
   push:
@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       force_telegram_test:
-        description: "Enviar imágenes de prueba M1 y M5 a Telegram"
+        description: "Enviar imágenes de prueba M1, M5 y M15 a Telegram"
         required: false
         type: boolean
         default: false
@@ -20,7 +20,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: parfan-btc-m1-m5
+  group: parfan-btc-m1-m5-m15
   cancel-in-progress: false
 
 jobs:
@@ -36,7 +36,7 @@ jobs:
           python-version: "3.11"
       - name: Instalar dependencias
         run: pip install "matplotlib>=3.8,<4"
-      - name: Analizar BTC M1 y M5 y enviar alertas si corresponde
+      - name: Analizar BTC M1, M5 y M15 y enviar alertas si corresponde
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -46,7 +46,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add parfan_m1_state.json parfan_m5_state.json
-          git diff --cached --quiet || git commit -m "Actualizar estado Parfan BTC M1"
+          git add parfan_m1_state.json parfan_m5_state.json parfan_m15_state.json
+          git diff --cached --quiet || git commit -m "Actualizar estados Parfan BTC M1 M5 M15"
           git pull --rebase origin main
           git push origin HEAD:main
