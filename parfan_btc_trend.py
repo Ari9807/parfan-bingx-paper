@@ -234,11 +234,24 @@ def analyze(tf, interval_ms):
 
 
 
-def has_directional_structure(result):
-    """Solo habilita gráficos con tendencia y estructura en la misma dirección."""
-    trend = result["trend"]
-    bias = result["structure"].get("bias")
-    return (trend == "ALCISTA" and bias == "BULLISH") or (trend == "BAJISTA" and bias == "BEARISH")
+def has_structure_events(result):
+    """Hay contenido estructural útil si existe al menos un BOS o CHoCH confirmado."""
+    structure = result["structure"]
+    return bool(structure.get("last_bos") or structure.get("last_choch"))
+
+
+def structure_signature(result):
+    """Identifica los últimos BOS y CHoCH, aunque no hayan ocurrido en la vela actual."""
+    structure = result["structure"]
+    parts = []
+    for name in ("last_bos", "last_choch"):
+        event = structure.get(name)
+        if event:
+            parts.append(
+                f"{name}:{event['direction']}:{event['time']}:"
+                f"{event['origin_price']:.8f}:{event['broken_level']:.8f}"
+            )
+    return "|".join(parts) or None
 
 def nearest_target(result):
     data = result["data"]
@@ -317,6 +330,15 @@ def draw_chart(tf, result, output_path=None, test_mode=False):
              color=trend_color, fontsize=23, fontweight="bold",
              bbox=dict(boxstyle="round,pad=0.52", fc="#03120d" if trend == "ALCISTA" else "#1b080b",
                        ec=trend_color, lw=2.2))
+    structural_bias = structure.get("bias", "NEUTRAL")
+    structural_label = {"BULLISH": "ESTRUCTURA: ALCISTA",
+                        "BEARISH": "ESTRUCTURA: BAJISTA",
+                        "NEUTRAL": "ESTRUCTURA: SIN SESGO"}.get(
+                            structural_bias, "ESTRUCTURA: SIN SESGO")
+    structural_color = "#19e6df" if structural_bias == "BULLISH" else (
+        "#ff4655" if structural_bias == "BEARISH" else "#f5c451")
+    fig.text(0.075, 0.765, structural_label, ha="left", va="center",
+             color=structural_color, fontsize=11, fontweight="bold")
 
     # Velas reales de BingX: verde alcista y rojo bajista.
     for i, candle in enumerate(data):
@@ -333,35 +355,29 @@ def draw_chart(tf, result, output_path=None, test_mode=False):
     bos = structure.get("last_bos")
     plotted = []
 
+    # Dibujar SIEMPRE los últimos BOS y CHoCH por separado, aunque la
+    # tendencia EMA/ADX general esté lateral o ambos eventos tengan direcciones distintas.
+    if bos:
+        oi = bos.get("origin_index")
+        oy = float(bos["origin_price"])
+        if oi is not None and offset <= oi < len(data_all):
+            bullish = bos["direction"] == "ALCISTA"
+            plotted.append(("bos", f"BOS {bos['direction']}", oi-offset,
+                            len(data) + 1.0, oy,
+                            "#19e6df" if bullish else "#ff4655", bos["direction"]))
+
     if choch:
-        # CHoCH: segmento horizontal desde la vela del pivote quebrado
-        # hasta la vela que confirma la ruptura; nunca continúa al eje de precios.
         ci = choch.get("pivot_index", choch["break_index"])
         bi = choch["break_index"]
         cy = float(choch["broken_level"])
         if (ci is not None and bi is not None and
                 offset <= ci < len(data_all) and offset <= bi < len(data_all)):
-            plotted.append(("choch", "CHoCH", ci-offset, bi-offset, cy,
-                            "#ec35e8", choch["direction"]))
-
-        # Para la estructura vigente, el BOS visual es el extremo del impulso
-        # que produjo el CHoCH. No reutilizar un BOS viejo de la tendencia opuesta.
-        oi = choch.get("origin_index")
-        oy = float(choch["origin_price"])
-        if oi is not None and offset <= oi < len(data_all):
             bullish = choch["direction"] == "ALCISTA"
-            plotted.append(("bos", "BOS", oi-offset, len(data) + 1.0, oy,
+            plotted.append(("choch", f"CHoCH {choch['direction']}",
+                            ci-offset, bi-offset, cy,
                             "#19e6df" if bullish else "#ff4655", choch["direction"]))
-    elif bos:
-        # Si todavía no existe CHoCH, mostrar el último BOS confirmado.
-        oi = bos.get("origin_index")
-        oy = float(bos["origin_price"])
-        if oi is not None and offset <= oi < len(data_all):
-            plotted.append(("bos", "BOS", oi-offset, len(data) + 1.0, oy,
-                            "#19e6df" if bos["direction"] == "ALCISTA" else "#ff4655",
-                            bos["direction"]))
 
-    # BOS se prolonga al eje de precios; CHoCH termina exactamente en la vela de ruptura.
+    # BOS se extiende hacia el eje de precios; CHoCH termina en la vela de ruptura.
     for key, label, x0, x1, level, color, direction in plotted:
         ax.plot([x0, x1], [level, level], color=color,
                 linewidth=2.2, linestyle=(0, (5, 3)) if key == "choch" else "-",
@@ -371,11 +387,10 @@ def draw_chart(tf, result, output_path=None, test_mode=False):
         label_offset = 13 if key == "choch" else -15
         ax.annotate(label, (min(x0 + 2, len(data)-1), level),
                     xytext=(0, label_offset), textcoords="offset points",
-                    color="white", fontsize=12, fontweight="bold",
+                    color="white", fontsize=10, fontweight="bold",
                     ha="left", va="center", zorder=10,
                     bbox=dict(boxstyle="round,pad=0.28", fc="#06111a",
                               ec=color, lw=1.5))
-        # Mostrar precio solo para BOS; el precio CHoCH no se etiqueta.
         if key == "bos":
             ax.annotate(f"{level:,.2f}", (len(data)+1.0, level),
                         xytext=(5, 0), textcoords="offset points",
@@ -467,13 +482,10 @@ def send_current_market_test_images():
                     and candle["high"] >= candle["low"]):
                 raise RuntimeError(f"OHLC inválido recibido de BingX en {tf}")
 
-        # En modo de prueba solo se envían tendencias direccionales confirmadas.
-        # Se excluyen tanto las laterales como las que no tienen estructura alineada.
-        if not has_directional_structure(result):
-            print(
-                f"OMITIDA {tf}: no hay tendencia alcista/bajista con estructura confirmada "
-                f"(tendencia={result['trend']}, estructura={result['structure']['bias']})."
-            )
+        # En prueba se muestran las cuatro temporalidades si hay al menos
+        # un BOS o CHoCH confirmado, incluso con tendencia general lateral.
+        if not has_structure_events(result):
+            print(f"OMITIDA {tf}: todavía no hay BOS ni CHoCH confirmado.")
             continue
 
         filename = f"parfan_btc_real_{tf}.png"
@@ -481,11 +493,13 @@ def send_current_market_test_images():
         candle_time = datetime.fromtimestamp(last["time"] / 1000, LOCAL_TZ)
         caption = (
             f"PRUEBA CON DATOS REALES — BTC/USDT — {tf.upper()}\n"
-            f"Tendencia detectada: {result['trend']} | "
-            f"Estructura: {result['structure']['bias']}\n"
+            f"Tendencia general: {result['trend']} | "
+            f"Sesgo estructural: {result['structure']['bias']}\n"
+            f"Último BOS: {result['structure']['last_bos']['direction'] if result['structure'].get('last_bos') else 'Sin BOS'} | "
+            f"Último CHoCH: {result['structure']['last_choch']['direction'] if result['structure'].get('last_choch') else 'Sin CHoCH'}\n"
             f"Última vela cerrada: {candle_time.strftime('%d/%m/%Y %H:%M:%S')} (UTC-3)\n"
             f"Fuente: BingX Perpetual | {len(candles)} velas OHLC reales. "
-            "No se fuerza una dirección ni se inventan precios."
+            "Se muestran los últimos eventos estructurales confirmados."
         )
         send_telegram_photo(filename, caption)
         print(
@@ -541,12 +555,21 @@ def send_telegram_photo(path, caption):
 
 def caption_for(tf, result, event, trend_changed):
     trend = result["trend"]
-    lines = [f"BTC/USDT — {tf.upper()} | {trend}"]
-    if trend_changed: lines.append("CAMBIO DE TENDENCIA")
-    if event:
-        lines.append(f"{event['type']} {event['direction']} | Origen del impulso: {event['origin_price']:,.2f}")
-    else:
-        lines.append("Estructura: sin ruptura nueva en la última vela cerrada")
+    structure = result["structure"]
+    bos = structure.get("last_bos")
+    choch = structure.get("last_choch")
+    lines = [f"BTC/USDT — {tf.upper()} | TENDENCIA: {trend}"]
+    lines.append(f"SESGO ESTRUCTURAL: {structure.get('bias', 'NEUTRAL')}")
+    lines.append(
+        f"ÚLTIMO BOS: {bos['direction']} | Origen: {bos['origin_price']:,.2f}"
+        if bos else "ÚLTIMO BOS: sin evento confirmado"
+    )
+    lines.append(
+        f"ÚLTIMO CHoCH: {choch['direction']} | Nivel: {choch['broken_level']:,.2f}"
+        if choch else "ÚLTIMO CHoCH: sin evento confirmado"
+    )
+    if trend_changed:
+        lines.append("CAMBIO DE TENDENCIA GENERAL")
     lines.append("Análisis informativo. No ejecuta operaciones.")
     return "\n".join(lines)[:1024]
 
@@ -577,36 +600,35 @@ def main():
     if len(results) != len(TIMEFRAMES):
         raise RuntimeError("Analisis incompleto; no se envian imagenes ni se actualiza estado. " + "; ".join(errors))
 
-    eligible = {tf: result for tf, result in results.items() if has_directional_structure(result)}
+    # No filtrar por tendencia general: si hay BOS o CHoCH confirmado,
+    # enviar el gráfico incluso cuando EMA/ADX clasifique el mercado como lateral.
+    eligible = {tf: result for tf, result in results.items() if has_structure_events(result)}
     updated = dict(previous)
     initial = not any(tf in previous for tf in TIMEFRAMES)
     trend_changes, event_changes = {}, {}
     for tf, result in results.items():
         old = previous.get(tf, {})
-        event = result["structure"].get("event")
-        key = event_key(event)
-        updated[tf] = {"trend": result["trend"], "event_key": key or old.get("event_key"),
+        key = structure_signature(result)
+        updated[tf] = {"trend": result["trend"], "structure_key": key,
                        "candle_time": result["candle_time"]}
 
     if not eligible:
-        print("Sin estructuras alcistas o bajistas confirmadas. No se generan ni envian imagenes.")
+        print("Sin BOS ni CHoCH confirmados. No se generan ni envian imagenes.")
         save_state(updated)
         return
 
     for tf, result in eligible.items():
         old = previous.get(tf, {})
         trend_changes[tf] = initial or old.get("trend") != result["trend"]
-        event = result["structure"].get("event")
-        key = event_key(event)
-        event_changes[tf] = bool(key and key != old.get("event_key"))
+        key = structure_signature(result)
+        event_changes[tf] = bool(key and key != old.get("structure_key"))
 
     should_send = initial or any(trend_changes.values()) or any(event_changes.values())
     if should_send:
         for tf, result in eligible.items():
             draw_chart(tf, result)
         for tf, result in eligible.items():
-            event = result["structure"].get("event") if event_changes[tf] else None
-            caption = caption_for(tf, result, event, trend_changes[tf])
+            caption = caption_for(tf, result, None, trend_changes[tf])
             send_telegram_photo(CHART_FILES[tf], caption)
             print(f"Imagen {tf} enviada a Telegram")
     else:
