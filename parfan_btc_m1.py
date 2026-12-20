@@ -82,67 +82,95 @@ def analyze(data):
     return {"bias": bias, "event": event}
 
 def draw(data, state, label, interval):
+    # Diseño 3:4 despejado: encabezado compacto, gráfico amplio y escala derecha legible.
     view = data[-CANDLES:]
     offset = len(data) - len(view)
-    fig, ax = plt.subplots(figsize=(9, 12), facecolor="#050b13")
+    fig = plt.figure(figsize=(9, 12), facecolor="#050b13")
+    ax = fig.add_axes([.07, .105, .78, .665])
     ax.set_facecolor("#07131f")
-    fig.text(.5, .965, "BTC/USDT", ha="center", color="white", fontsize=38, weight="bold")
-    fig.text(.5, .925, "ANÁLISIS DE ESTRUCTURA", ha="center", color="#d9f3ff", fontsize=24, weight="bold")
+
+    fig.text(.48, .955, "BTC/USDT", ha="center", va="center",
+             color="white", fontsize=31, weight="bold")
+    fig.text(.48, .915, "ANÁLISIS DE ESTRUCTURA", ha="center", va="center",
+             color="#d9f3ff", fontsize=19, weight="bold")
+
     bias = state["bias"]
-    color = "#00e676" if bias == "ALCISTA" else "#ff4055" if bias == "BAJISTA" else "#ffd43b"
-    fig.text(.5, .875, bias, ha="center", color=color, fontsize=35, weight="bold",
-             bbox=dict(boxstyle="round,pad=.45", fc="#101b2b", ec=color, lw=2))
-    fig.text(.5, .835, f"TEMPORALIDAD {label}", ha="center", color="#8feaff", fontsize=21, weight="bold")
+    bias_color = "#00e676" if bias == "ALCISTA" else "#ff4055" if bias == "BAJISTA" else "#ffd43b"
+    fig.text(.48, .865, bias, ha="center", va="center", color=bias_color,
+             fontsize=27, weight="bold",
+             bbox=dict(boxstyle="round,pad=.32", fc="#101b2b", ec=bias_color, lw=2))
+    fig.text(.48, .815, f"TEMPORALIDAD {label}", ha="center", va="center",
+             color="#8feaff", fontsize=17, weight="bold")
+    fig.text(.48, .775, f"BTC-USDT  |  VELAS CERRADAS DE {interval.upper()}",
+             ha="center", va="center", color="#c8dce8", fontsize=13, weight="bold")
+
     price = data[-1]["close"]
     for j, candle in enumerate(view):
         up = candle["close"] >= candle["open"]
         candle_color = "#00df82" if up else "#ff4055"
-        ax.vlines(j, candle["low"], candle["high"], color=candle_color, lw=1.1)
-        ax.add_patch(Rectangle((j-.3, min(candle["open"], candle["close"])), .6,
+        ax.vlines(j, candle["low"], candle["high"], color=candle_color, lw=1.25, zorder=2)
+        ax.add_patch(Rectangle((j-.31, min(candle["open"], candle["close"])), .62,
                      max(abs(candle["close"]-candle["open"]), price*.00001),
-                     facecolor=candle_color, edgecolor=candle_color))
+                     facecolor=candle_color, edgecolor=candle_color, linewidth=.5, zorder=3))
+
     ev = state["event"]
     if ev:
         bx = ev["break_index"] - offset
         if 0 <= bx < len(view):
-            ax.plot([max(0, bx-5), bx], [ev["level"], ev["level"]], color="#ff58e8", lw=2)
-            ax.text(max(0, bx-5), ev["level"],
-                    " CHoCH" if ev["type"] == "CHoCH" else " BOS nivel roto",
-                    color="#ff8bea", fontsize=16, va="bottom", weight="bold")
+            # CHoCH: segmento corto, etiqueta en recuadro y separada de las velas.
+            ch_color = "#e879f9"
+            ch_y = ev["level"]
+            ax.plot([max(0, bx-7), bx], [ch_y, ch_y], color=ch_color, lw=2.3, zorder=4)
+            ax.annotate("CHoCH", xy=(max(0, bx-7), ch_y), xytext=(0, 11),
+                        textcoords="offset points", color=ch_color, fontsize=13,
+                        weight="bold", ha="left", va="bottom",
+                        bbox=dict(boxstyle="round,pad=.22", fc="#101b2b",
+                                  ec=ch_color, alpha=.98, lw=1.2), zorder=6)
+
         sx = max(0, ev["bos_index"] - offset)
-        bos_color = "#00dfb0" if ev["direction"] == "ALCISTA" else "#ff4055"
-        ax.plot([sx, len(view)+1.8], [ev["bos_level"], ev["bos_level"]], color=bos_color, lw=2.8,
-                clip_on=False)
-        ax.text(max(0, sx), ev["bos_level"], " BOS", color=bos_color,
-                fontsize=17, ha="left", va="bottom", weight="bold")
-    ax.axhline(price, color="#ffffff", lw=.8, alpha=.55, ls=":")
-    ax.set_xlim(-1, len(view)+2)
-    if ev:
-        # Incluir el nivel BOS como marca exacta en la escala derecha.
-        ticks = list(ax.get_yticks())
-        ticks.append(ev["bos_level"])
-        ticks = sorted(set(round(float(t), 8) for t in ticks))
-        ax.set_yticks(ticks)
-        ax.set_yticklabels([f"{t:,.2f}" for t in ticks])
-        for tick, value in zip(ax.get_yticklabels(), ticks):
-            if abs(value - ev["bos_level"]) < 1e-6:
-                tick.set_color(bos_color)
-                tick.set_fontweight("bold")
-                tick.set_fontsize(16)
-    ax.grid(alpha=.12, color="#9cc5dc")
+        bos_color = "#00dfb0" if ev["direction"] == "ALCISTA" else "#ff5268"
+        bos_y = ev["bos_level"]
+        # BOS/invalidation: línea continua hasta el borde del área del gráfico.
+        ax.plot([sx, len(view)-.1], [bos_y, bos_y], color=bos_color, lw=2.6, zorder=4)
+        ax.annotate("BOS", xy=(len(view)-3, bos_y), xytext=(0, 9),
+                    textcoords="offset points", color=bos_color, fontsize=14,
+                    weight="bold", ha="right", va="bottom",
+                    bbox=dict(boxstyle="round,pad=.2", fc="#101b2b",
+                              ec=bos_color, alpha=.98, lw=1.1), zorder=6)
+
+    ax.axhline(price, color="#d8e5ef", lw=.8, alpha=.5, ls=":")
+    ax.set_xlim(-1, len(view))
+    ax.margins(y=.09)
+    ax.grid(alpha=.13, color="#9cc5dc", linewidth=.8)
     ax.tick_params(axis="x", bottom=False, labelbottom=False)
-    ax.tick_params(axis="y", colors="#d5e6f2", labelsize=15, left=False, right=True,
-                   labelleft=False, labelright=True)
+    ax.tick_params(axis="y", colors="#e1edf5", labelsize=12, pad=8,
+                   left=False, right=True, labelleft=False, labelright=True)
     ax.yaxis.tick_right()
-    for spine in ax.spines.values(): spine.set_color("#13bdf5")
-    ax.set_title(f"BTC-USDT · velas de {interval} cerradas", color="#d9f3ff",
-                 pad=14, fontsize=21, weight="bold")
+    ax.yaxis.set_major_locator(plt.MaxNLocator(nbins=7))
+    ax.yaxis.set_major_formatter(plt.FuncFormatter(lambda v, pos: f"{v:,.0f}"))
+    for spine in ax.spines.values():
+        spine.set_color("#168fc0")
+        spine.set_linewidth(1.2)
+
+    # Valor BOS en una banda lateral propia: no se fuerza un tick extra que comprima la escala.
+    if ev:
+        ax.annotate(f"{ev['bos_level']:,.2f}",
+                    xy=(1.0, ev["bos_level"]), xycoords=("axes fraction", "data"),
+                    xytext=(13, 0), textcoords="offset points",
+                    ha="left", va="center", color=bos_color, fontsize=12,
+                    weight="bold", clip_on=False,
+                    bbox=dict(boxstyle="round,pad=.28", fc="#101b2b",
+                              ec=bos_color, lw=1.3, alpha=.99),
+                    arrowprops=dict(arrowstyle="-", color=bos_color, lw=1.4))
+
     stamp = datetime.now(TZ).strftime("%d/%m/%Y  %H:%M:%S (UTC-3)")
-    fig.text(.5, .035, stamp + "  ·  Análisis informativo; no ejecuta operaciones",
-             ha="center", color="#9bb8ca", fontsize=13)
-    fig.subplots_adjust(left=.06, right=.91, top=.78, bottom=.09)
+    fig.text(.5, .055, stamp, ha="center", va="center",
+             color="#b5c9d7", fontsize=12)
+    fig.text(.5, .027, "ANÁLISIS INFORMATIVO  ·  NO EJECUTA OPERACIONES",
+             ha="center", va="center", color="#829aaa", fontsize=9, weight="bold")
+
     filename = f"parfan_btc_{label.lower()}.png"
-    fig.savefig(filename, dpi=200, facecolor=fig.get_facecolor())
+    fig.savefig(filename, dpi=180, facecolor=fig.get_facecolor())
     plt.close(fig)
     return filename
 
