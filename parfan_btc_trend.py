@@ -140,7 +140,7 @@ def find_pivots(data):
     return highs, lows
 
 
-def structure_analysis(data, reset_bos_on_choch=False):
+def structure_analysis(data, reset_bos_on_choch=False, origin_before_broken_pivot=False):
     """Detecta rupturas con pivotes confirmados y conserva BOS/CHoCH recientes.
 
     El nivel de la linea BOS NO es el nivel roto: es el precio del pivot opuesto
@@ -182,6 +182,13 @@ def structure_analysis(data, reset_bos_on_choch=False):
                      "origin_price": origin[1] if origin else data[max(0, i-1)]["low"],
                      "pivot_index": pivot_i, "break_index": i, "time": candle["time"]}
             if event_type == "CHoCH":
+                # En M1, anclar el BOS al último mínimo pivotado antes del
+                # máximo cuya ruptura produjo el CHoCH (origen del impulso).
+                if origin_before_broken_pivot:
+                    impulse_origin = max((p for p in lows if p[0] < pivot_i),
+                                         key=lambda x: x[0], default=None)
+                    if impulse_origin:
+                        event["origin_index"], event["origin_price"] = impulse_origin
                 # El BOS visual de H1 debe señalar el origen del impulso alcista
                 # que precedió a la ruptura bajista, no el máximo intermedio.
                 if reset_bos_on_choch:
@@ -210,6 +217,13 @@ def structure_analysis(data, reset_bos_on_choch=False):
                      "origin_price": origin[1] if origin else data[max(0, i-1)]["high"],
                      "pivot_index": pivot_i, "break_index": i, "time": candle["time"]}
             if event_type == "CHoCH":
+                # En M1, anclar el BOS al último máximo pivotado antes del
+                # mínimo cuya ruptura produjo el CHoCH bajista.
+                if origin_before_broken_pivot:
+                    impulse_origin = max((p for p in highs if p[0] < pivot_i),
+                                         key=lambda x: x[0], default=None)
+                    if impulse_origin:
+                        event["origin_index"], event["origin_price"] = impulse_origin
                 # El BOS visual de H1 señala el origen del impulso bajista
                 # que precedió a la ruptura alcista, no el mínimo intermedio.
                 if reset_bos_on_choch:
@@ -248,7 +262,11 @@ def analyze(tf, interval_ms):
     # no por EMA/ADX: la salida visible siempre es alcista o bajista.
     # H1 empareja el CHoCH de cambio de régimen con un BOS posterior.
     # M1, M5 y M15 conservan exactamente el comportamiento anterior.
-    structure = structure_analysis(data, reset_bos_on_choch=(tf == "1h"))
+    structure = structure_analysis(
+        data,
+        reset_bos_on_choch=(tf == "1h"),
+        origin_before_broken_pivot=(tf == "1m")
+    )
     trend = {"BULLISH": "ALCISTA", "BEARISH": "BAJISTA"}.get(
         structure.get("bias")
     )
