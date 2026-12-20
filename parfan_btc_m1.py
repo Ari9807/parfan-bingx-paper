@@ -192,29 +192,37 @@ def draw(data, state, label, interval):
     if interval == '1h':
         # H1: dibujar siempre el último BOS y el último CHoCH calculados sobre
         # todo el histórico, aunque el pivote haya quedado fuera de las 90 velas visibles.
-        for item, tag, color in (
-            (state.get("last_bos"), "BOS", "#26c6a6"),
-            (state.get("last_choch"), "CHoCH", "#ffb04a")
+        for item, tag in (
+            (state.get("last_bos"), "BOS"),
+            (state.get("last_choch"), "CHoCH")
         ):
             if not item:
                 continue
             level = item["level"]
             pivot = item["pivot_index"] - offset
             brk = item["break_index"] - offset
-            x0 = max(0, pivot)
-            x1 = len(view) - 1
-            if brk < 0:
-                x0 = 0
-            if x0 > x1:
-                x0 = 0
-            ax.plot([x0, x1], [level, level], color=color, lw=1.9,
-                    linestyle="-" if tag == "BOS" else (0, (5, 3)), zorder=6)
+            # BOS se prolonga hasta la escala derecha; CHoCH une el pivote
+            # con la vela que confirmó la ruptura, como en la referencia.
+            x0 = max(0, pivot) if pivot < len(view) else 0
+            if tag == "BOS":
+                x1 = len(view) - 1
+            else:
+                x1 = min(len(view) - 1, brk)
+                if brk < 0:
+                    x0, x1 = 0, min(len(view) - 1, 12)
+                elif pivot < 0:
+                    x0 = max(0, x1 - 12)
+                if x1 <= x0:
+                    x0 = max(0, x1 - 1)
+            color = "#26c6da"
+            ax.plot([x0, x1], [level, level], color=color, lw=2.0, zorder=6)
             direction = item["direction"]
-            ax.annotate(f"{tag} {direction}  {level:,.1f}",
-                        xy=(x1, level), xytext=(-5, 7 if tag == "BOS" else -13),
+            label_x = x1 if tag == "CHoCH" else len(view) - 1
+            ax.annotate(f"{tag} {level:,.1f}",
+                        xy=(label_x, level), xytext=(-4, 7 if tag == "BOS" else 7),
                         textcoords="offset points", color=color, fontsize=11,
-                        weight="bold", ha="right", va="bottom" if tag == "BOS" else "top",
-                        bbox=dict(fc="#050505", ec=color, lw=.7, alpha=.96, pad=2),
+                        weight="bold", ha="right", va="bottom",
+                        bbox=dict(fc="#050505", ec="none", alpha=.96, pad=1.5),
                         zorder=8)
         target = state.get("target")
         if target:
