@@ -87,7 +87,7 @@ def analyze(d):
     r=calc_rsi(c); atr=calc_atr(d); i=len(c)-1
     down=m[i-1]>=s[i-1] and m[i]<s[i]; up=m[i-1]<=s[i-1] and m[i]>s[i]
     # Both MACD lines must be beyond the fixed +/-800 threshold at crossover.
-    macd_far=(m[i]>=800 and s[i]>=800) if down else (m[i]<=-800 and s[i]<=-800) if up else False
+    macd_far=(m[i]>=500 and s[i]>=500) if down else (m[i]<=-500 and s[i]<=-500) if up else False
     macd_rising=m[i-1]>m[i-4] and s[i-1]>s[i-4]
     macd_falling=m[i-1]<m[i-4] and s[i-1]<s[i-4]
     # Histogram contraction shows that the prior impulse is fading.
