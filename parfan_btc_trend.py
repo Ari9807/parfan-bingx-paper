@@ -544,6 +544,13 @@ def caption_for(tf, result, event, trend_changed):
 
 
 def main():
+    # Ventana operativa Argentina (UTC-3): pausa total entre 02:00 y 08:00.
+    local_now = datetime.now(LOCAL_TZ)
+    if 2 <= local_now.hour < 8:
+        print(f"FUERA DE HORARIO: {local_now.strftime('%H:%M')} (UTC-3). "
+              "Parfan BTC Trend Analyzer permanece pausado entre 02:00 y 08:00.")
+        return
+
     force_test = os.environ.get("FORCE_TELEGRAM_TEST", "").strip().lower() in ("1", "true", "yes", "on")
     if force_test:
         # Modo de validación: usa OHLC reales recientes de BingX.
