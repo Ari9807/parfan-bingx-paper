@@ -196,3 +196,5 @@ def main():
     send_photo(path,caption)
     print(caption)
 if __name__=="__main__": main()
+
+# Workflow trigger commit: H1 visual test.
