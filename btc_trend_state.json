@@ -1,22 +1,22 @@
 {
   "15m": {
-    "candle_time": 1797771600000,
-    "event_key": "BOS:ALCISTA:1797771600000:46229.60000000",
-    "trend": "LATERAL"
+    "candle_time": 1797777900000,
+    "structure_key": "last_bos:ALCISTA:1797771600000:46229.60000000:46627.80000000|last_choch:ALCISTA:1797746400000:46264.30000000:46510.80000000",
+    "trend": "ALCISTA"
   },
   "1h": {
-    "candle_time": 1797768000000,
-    "event_key": null,
-    "trend": "LATERAL"
+    "candle_time": 1797775200000,
+    "structure_key": "last_bos:ALCISTA:1797771600000:46117.40000000:46676.30000000|last_choch:ALCISTA:1797501600000:44116.00000000:45209.80000000",
+    "trend": "ALCISTA"
   },
   "1m": {
-    "candle_time": 1797772740000,
-    "event_key": null,
-    "trend": "ALCISTA"
+    "candle_time": 1797779160000,
+    "structure_key": "last_choch:BAJISTA:1797778260000:46537.50000000:46171.00000000",
+    "trend": "BAJISTA"
   },
   "5m": {
-    "candle_time": 1797772500000,
-    "event_key": "CHoCH:ALCISTA:1797765300000:46229.60000000",
-    "trend": "ALCISTA"
+    "candle_time": 1797778800000,
+    "structure_key": "last_choch:BAJISTA:1797777000000:46536.20000000:46394.90000000",
+    "trend": "BAJISTA"
   }
 }
