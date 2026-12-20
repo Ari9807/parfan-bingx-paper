@@ -82,92 +82,95 @@ def analyze(data):
     return {"bias": bias, "event": event}
 
 def draw(data, state, label, interval):
-    # Diseño 3:4 despejado: encabezado compacto, gráfico amplio y escala derecha legible.
+    # Estética inspirada en TradingView móvil: fondo negro, velas finas cyan/rojo,
+    # escala derecha amplia y niveles estructurales discretos y legibles.
     view = data[-CANDLES:]
     offset = len(data) - len(view)
-    fig = plt.figure(figsize=(9, 12), facecolor="#050b13")
-    ax = fig.add_axes([.07, .105, .78, .665])
-    ax.set_facecolor("#07131f")
-
-    fig.text(.48, .955, "BTC/USDT", ha="center", va="center",
-             color="white", fontsize=31, weight="bold")
-    fig.text(.48, .915, "ANÁLISIS DE ESTRUCTURA", ha="center", va="center",
-             color="#d9f3ff", fontsize=19, weight="bold")
+    fig = plt.figure(figsize=(9, 16), facecolor="#000000")
+    ax = fig.add_axes([.045, .105, .79, .79])
+    ax.set_facecolor("#050505")
 
     bias = state["bias"]
-    bias_color = "#00e676" if bias == "ALCISTA" else "#ff4055" if bias == "BAJISTA" else "#ffd43b"
-    fig.text(.48, .865, bias, ha="center", va="center", color=bias_color,
-             fontsize=27, weight="bold",
-             bbox=dict(boxstyle="round,pad=.32", fc="#101b2b", ec=bias_color, lw=2))
-    fig.text(.48, .815, f"TEMPORALIDAD {label}", ha="center", va="center",
-             color="#8feaff", fontsize=17, weight="bold")
-    fig.text(.48, .775, f"BTC-USDT  |  VELAS CERRADAS DE {interval.upper()}",
-             ha="center", va="center", color="#c8dce8", fontsize=13, weight="bold")
+    bias_color = "#00d7a0" if bias == "ALCISTA" else "#ff5368" if bias == "BAJISTA" else "#d6b64c"
+    fig.text(.045, .965, "BTC/USDT  ·  PERPETUAL", ha="left", va="center",
+             color="#e8e8e8", fontsize=18, weight="bold")
+    fig.text(.045, .938, f"{label}  |  ESTRUCTURA {bias}",
+             ha="left", va="center", color=bias_color, fontsize=13, weight="bold")
+    fig.text(.955, .965, "PARFAN", ha="right", va="center",
+             color="#7f929d", fontsize=11, weight="bold")
 
-    price = data[-1]["close"]
+    # Velas de contorno fino, similares al estilo de velas de TradingView.
     for j, candle in enumerate(view):
         up = candle["close"] >= candle["open"]
-        candle_color = "#00df82" if up else "#ff4055"
-        ax.vlines(j, candle["low"], candle["high"], color=candle_color, lw=1.25, zorder=2)
-        ax.add_patch(Rectangle((j-.31, min(candle["open"], candle["close"])), .62,
-                     max(abs(candle["close"]-candle["open"]), price*.00001),
-                     facecolor=candle_color, edgecolor=candle_color, linewidth=.5, zorder=3))
+        c = "#26c6da" if up else "#ff6675"
+        ax.vlines(j, candle["low"], candle["high"], color=c, lw=1.0, zorder=3)
+        bottom = min(candle["open"], candle["close"])
+        height = max(abs(candle["close"]-candle["open"]), data[-1]["close"]*.000006)
+        ax.add_patch(Rectangle((j-.27, bottom), .54, height,
+                     facecolor="#050505", edgecolor=c, linewidth=1.0, zorder=4))
 
     ev = state["event"]
     if ev:
+        bos_color = "#ff6675" if ev["direction"] == "BAJISTA" else "#26c6da"
+        ch_color = "#65d98b" if ev["direction"] == "BAJISTA" else "#ff9b55"
+        # CHoCH en el nivel de ruptura, segmento corto hasta la vela que confirma.
         bx = ev["break_index"] - offset
         if 0 <= bx < len(view):
-            # CHoCH: segmento corto, etiqueta en recuadro y separada de las velas.
-            ch_color = "#e879f9"
             ch_y = ev["level"]
-            ax.plot([max(0, bx-7), bx], [ch_y, ch_y], color=ch_color, lw=2.3, zorder=4)
-            ax.annotate("CHoCH", xy=(max(0, bx-7), ch_y), xytext=(0, 11),
-                        textcoords="offset points", color=ch_color, fontsize=13,
-                        weight="bold", ha="left", va="bottom",
-                        bbox=dict(boxstyle="round,pad=.22", fc="#101b2b",
-                                  ec=ch_color, alpha=.98, lw=1.2), zorder=6)
+            x0 = max(0, bx-9)
+            ax.plot([x0, bx], [ch_y, ch_y], color=ch_color, lw=1.5, zorder=5)
+            ax.annotate("CHoCH", xy=(x0, ch_y), xytext=(2, 5),
+                        textcoords="offset points", color=ch_color,
+                        fontsize=11, weight="bold", ha="left", va="bottom",
+                        bbox=dict(fc="#050505", ec="none", alpha=.9, pad=1), zorder=7)
 
+        # BOS/invalidation desde la mecha inicial del impulso hasta el borde derecho.
         sx = max(0, ev["bos_index"] - offset)
-        bos_color = "#00dfb0" if ev["direction"] == "ALCISTA" else "#ff5268"
         bos_y = ev["bos_level"]
-        # BOS/invalidation: línea continua hasta el borde del área del gráfico.
-        ax.plot([sx, len(view)-.1], [bos_y, bos_y], color=bos_color, lw=2.6, zorder=4)
-        ax.annotate("BOS", xy=(len(view)-3, bos_y), xytext=(0, 9),
-                    textcoords="offset points", color=bos_color, fontsize=14,
-                    weight="bold", ha="right", va="bottom",
-                    bbox=dict(boxstyle="round,pad=.2", fc="#101b2b",
-                              ec=bos_color, alpha=.98, lw=1.1), zorder=6)
+        ax.plot([sx, len(view)-.1], [bos_y, bos_y], color=bos_color,
+                lw=1.6, zorder=5)
+        ax.annotate("BOS", xy=(len(view)-1, bos_y), xytext=(-3, 5),
+                    textcoords="offset points", color=bos_color,
+                    fontsize=11, weight="bold", ha="right", va="bottom",
+                    bbox=dict(fc="#050505", ec="none", alpha=.92, pad=1), zorder=7)
 
-    ax.axhline(price, color="#d8e5ef", lw=.8, alpha=.5, ls=":")
+    # Línea de precio actual sutil, sin etiqueta flotante sobre las velas.
+    ax.axhline(data[-1]["close"], color="#d0d0d0", lw=.65, alpha=.55, ls=(0, (2, 3)))
     ax.set_xlim(-1, len(view))
-    ax.margins(y=.09)
-    ax.grid(alpha=.13, color="#9cc5dc", linewidth=.8)
-    ax.tick_params(axis="x", bottom=False, labelbottom=False)
-    ax.tick_params(axis="y", colors="#e1edf5", labelsize=12, pad=8,
-                   left=False, right=True, labelleft=False, labelright=True)
+    ax.margins(y=.08)
+    ax.grid(True, which="major", axis="both", color="#555555", alpha=.48, linewidth=.65)
+    ax.tick_params(axis="y", colors="#d8d8d8", labelsize=13, pad=10,
+                   left=False, right=True, labelleft=False, labelright=True, length=0)
     ax.yaxis.tick_right()
-    ax.yaxis.set_major_locator(plt.MaxNLocator(nbins=7))
-    ax.yaxis.set_major_formatter(plt.FuncFormatter(lambda v, pos: f"{v:,.0f}"))
-    for spine in ax.spines.values():
-        spine.set_color("#168fc0")
-        spine.set_linewidth(1.2)
+    ax.yaxis.set_major_locator(plt.MaxNLocator(nbins=11))
+    ax.yaxis.set_major_formatter(plt.FuncFormatter(lambda v, pos: f"{v:,.1f}"))
+    # Eje temporal inferior como en TradingView.
+    ticks = list(range(0, len(view), max(1, len(view)//5)))
+    ax.set_xticks(ticks)
+    ax.set_xticklabels([datetime.fromtimestamp(view[i]["time"]/1000, TZ).strftime("%H:%M")
+                        for i in ticks], color="#bdbdbd", fontsize=11)
+    ax.tick_params(axis="x", colors="#bdbdbd", labelsize=11, pad=9, length=0)
+    for side in ("top", "left", "bottom"):
+        ax.spines[side].set_visible(False)
+    ax.spines["right"].set_color("#777777")
+    ax.spines["right"].set_linewidth(.8)
 
-    # Valor BOS en una banda lateral propia: no se fuerza un tick extra que comprima la escala.
+    # El precio exacto del BOS queda destacado junto a la escala, sin apretar los ticks.
     if ev:
-        ax.annotate(f"{ev['bos_level']:,.2f}",
+        ax.annotate(f"{ev['bos_level']:,.1f}",
                     xy=(1.0, ev["bos_level"]), xycoords=("axes fraction", "data"),
-                    xytext=(13, 0), textcoords="offset points",
-                    ha="left", va="center", color=bos_color, fontsize=12,
+                    xytext=(12, 0), textcoords="offset points",
+                    ha="left", va="center", color=bos_color, fontsize=11,
                     weight="bold", clip_on=False,
-                    bbox=dict(boxstyle="round,pad=.28", fc="#101b2b",
-                              ec=bos_color, lw=1.3, alpha=.99),
-                    arrowprops=dict(arrowstyle="-", color=bos_color, lw=1.4))
+                    bbox=dict(boxstyle="square,pad=.28", fc=bos_color,
+                              ec=bos_color, lw=.8, alpha=1),
+                    annotation_clip=False)
 
-    stamp = datetime.now(TZ).strftime("%d/%m/%Y  %H:%M:%S (UTC-3)")
-    fig.text(.5, .055, stamp, ha="center", va="center",
-             color="#b5c9d7", fontsize=12)
-    fig.text(.5, .027, "ANÁLISIS INFORMATIVO  ·  NO EJECUTA OPERACIONES",
-             ha="center", va="center", color="#829aaa", fontsize=9, weight="bold")
+    stamp = datetime.now(TZ).strftime("%d/%m/%Y  %H:%M:%S  UTC-3")
+    fig.text(.045, .065, stamp, ha="left", va="center",
+             color="#9a9a9a", fontsize=10)
+    fig.text(.955, .065, "PARFAN BTC", ha="right", va="center",
+             color="#9a9a9a", fontsize=10, weight="bold")
 
     filename = f"parfan_btc_{label.lower()}.png"
     fig.savefig(filename, dpi=180, facecolor=fig.get_facecolor())
