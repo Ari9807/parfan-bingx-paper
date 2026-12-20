@@ -251,7 +251,7 @@ def draw(data, state, label, interval):
     ax.spines["right"].set_linewidth(.8)
 
     # El precio exacto del BOS queda destacado junto a la escala, sin apretar los ticks.
-    if ev and interval != '15m':
+    if ev and interval not in ('15m', '1h'):
         ax.annotate(f"{ev['bos_level']:,.1f}",
                     xy=(1.0, ev["bos_level"]), xycoords=("axes fraction", "data"),
                     xytext=(12, 0), textcoords="offset points",
