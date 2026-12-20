@@ -104,7 +104,8 @@ def main():
     if "last_closed_candle" in state and "symbols" not in state:
         state={"symbols":{"BTC-USDT":state["last_closed_candle"]}}
     processed=state.setdefault("symbols",{})
-    for symbol in SYMBOLS:
+    symbols_to_check = SYMBOLS[:1] if os.environ.get("TEST_MODE") == "true" else SYMBOLS
+    for symbol in symbols_to_check:
         try:
             d=fetch(symbol); a=analyze(d); candle=d[-1]["time"]
             last=processed.get(symbol)
