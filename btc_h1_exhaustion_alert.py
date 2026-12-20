@@ -86,26 +86,30 @@ def analyze(d):
     m=[x-y for x,y in zip(ema(c,12),ema(c,26))]; s=ema(m,9); h=[x-y for x,y in zip(m,s)]
     r=calc_rsi(c); atr=calc_atr(d); i=len(c)-1
     down=m[i-1]>=s[i-1] and m[i]<s[i]; up=m[i-1]<=s[i-1] and m[i]>s[i]
-    # Require a meaningful MACD distance from zero at the crossover.
+    # MACD crossover must occur well away from zero after both lines
+    # have moved strongly in the direction of the exhausted trend.
     macd_far=atr[i] is not None and abs(m[i])>=0.5*atr[i]
-    # The two closed candles before the crossover must show momentum fading.
+    macd_rising=m[i-1]>m[i-4] and s[i-1]>s[i-4]
+    macd_falling=m[i-1]<m[i-4] and s[i-1]<s[i-4]
+    # Histogram contraction shows that the prior impulse is fading.
     bull_fading=h[i-2]>h[i-1]>0
     bear_fading=h[i-2]<h[i-1]<0
-    # At least one directional impulse candle in the preceding 20 bars
-    # must have volume >= 1.5x the average of its 20 preceding bars.
-    volume_impulse=False
-    for j in range(max(20,i-20),i):
-        avg=sum(x["volume"] for x in d[j-20:j])/20
-        directional=(d[j]["close"]>d[j]["open"]) if down else (d[j]["close"]<d[j]["open"])
-        if avg>0 and directional and d[j]["volume"]>=1.5*avg:
-            volume_impulse=True
-            break
-    # EMA alignment describes the exhausted prior trend, not the reversal.
-    prior_bull=e8[i-1]>e13[i-1] and e20[i-1]>e50[i-1]
-    prior_bear=e8[i-1]<e13[i-1] and e20[i-1]<e50[i-1]
-    short=down and macd_far and bull_fading and volume_impulse and r[i]>70 and prior_bull
-    long=up and macd_far and bear_fading and volume_impulse and r[i]<30 and prior_bear
-    return {"side":"SHORT" if short else "LONG" if long else None,"cross":"BAJISTA" if down else "ALCISTA" if up else "SIN CRUCE","rsi":r[i],"m":m,"s":s,"h":h,"emas":[e8,e13,e20,e50],"r":r,"atr":atr[i],"macd_far":macd_far,"volume_impulse":volume_impulse}
+    # Compare the last two prior candle bodies with the preceding three
+    # in the direction of the move being exhausted.
+    bull_recent=[max(0,d[j]["close"]-d[j]["open"]) for j in (i-2,i-1)]
+    bull_prior=[max(0,d[j]["close"]-d[j]["open"]) for j in (i-5,i-4,i-3)]
+    bear_recent=[max(0,d[j]["open"]-d[j]["close"]) for j in (i-2,i-1)]
+    bear_prior=[max(0,d[j]["open"]-d[j]["close"]) for j in (i-5,i-4,i-3)]
+    bull_candle_fading=(sum(bull_prior)>0 and sum(bull_recent)/2<=0.8*(sum(bull_prior)/3))
+    bear_candle_fading=(sum(bear_prior)>0 and sum(bear_recent)/2<=0.8*(sum(bear_prior)/3))
+    short=down and macd_far and macd_rising and bull_fading and bull_candle_fading
+    long=up and macd_far and macd_falling and bear_fading and bear_candle_fading
+    rsi_confirmed=(r[i]>70) if short else (r[i]<30) if long else False
+    return {"side":"SHORT" if short else "LONG" if long else None,
+            "cross":"BAJISTA" if down else "ALCISTA" if up else "SIN CRUCE",
+            "rsi":r[i],"rsi_confirmed":rsi_confirmed,
+            "m":m,"s":s,"h":h,"emas":[e8,e13,e20,e50],"r":r,
+            "atr":atr[i],"macd_far":macd_far}
 
 def chart(d,a,symbol):
     v=d[-100:]; off=len(d)-len(v); x=list(range(len(v)))
@@ -176,7 +180,8 @@ def main():
                 continue
             chart(d,a,symbol)
             phase="agotamiento comprador" if a["side"]=="SHORT" else "agotamiento vendedor"
-            send(symbol.replace("-","/")+" · ALERTA "+a["side"]+" · H1\\nPosible "+phase+".\\nCruce MACD "+a["cross"].lower()+" confirmado al cierre H1.\\nRSI(14): %.1f.\\nEMAs 8/13 y 20/50 alineadas.\\n\\nNo entrar todavía: esperar confirmación BOS/CHoCH en M5 o M1 para definir entrada, SL y TP.\\nAlerta informativa; no ejecuta operaciones."%a["rsi"])
+            rsi_note="RSI confirma sobrecompra/sobreventa" if a["rsi_confirmed"] else "RSI sin extremo; señal basada en MACD y pérdida de impulso"
+            send(symbol.replace("-","/")+" · ALERTA "+a["side"]+" · H1\\nPosible "+phase+".\\nCruce MACD "+a["cross"].lower()+" confirmado al cierre H1.\\nRSI(14): %.1f · %s.\\n\\nNo entrar todavía: esperar confirmación BOS/CHoCH en M5 o M1 para definir entrada, SL y TP.\\nAlerta informativa; no ejecuta operaciones."%(a["rsi"],rsi_note))
             processed[symbol]=candle
         except Exception as e:
             print("ERROR",symbol,repr(e))
