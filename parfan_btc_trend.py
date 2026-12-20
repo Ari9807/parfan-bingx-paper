@@ -222,13 +222,12 @@ def analyze(tf, interval_ms):
     e20, e50 = ema(closes, EMA_FAST), ema(closes, EMA_SLOW)
     slope = ((e20[-1] / e20[-6]) - 1) * 100 if e20[-6] else 0
     adx_value = adx(data)
-    if e20[-1] > e50[-1] and closes[-1] > e20[-1] and slope >= SLOPE_MIN_PERCENT and adx_value >= ADX_MIN:
-        trend = "ALCISTA"
-    elif e20[-1] < e50[-1] and closes[-1] < e20[-1] and slope <= -SLOPE_MIN_PERCENT and adx_value >= ADX_MIN:
-        trend = "BAJISTA"
-    else:
-        trend = "LATERAL"
+    # La dirección visible se determina por la última estructura confirmada,
+    # no por EMA/ADX: nunca se muestra una etiqueta "LATERAL".
     structure = structure_analysis(data)
+    trend = {"BULLISH": "ALCISTA", "BEARISH": "BAJISTA"}.get(
+        structure.get("bias")
+    )
     return {"data": data, "trend": trend, "ema20": e20, "ema50": e50,
             "structure": structure, "candle_time": data[-1]["time"]}
 
@@ -325,20 +324,13 @@ def draw_chart(tf, result, output_path=None, test_mode=False):
              bbox=dict(boxstyle="round,pad=0.55", fc="#061522",
                        ec="#20bfff", lw=2.0))
     trend = result["trend"]
-    trend_color = "#20e66b" if trend == "ALCISTA" else ("#ff4655" if trend == "BAJISTA" else "#f5c451")
+    if trend not in ("ALCISTA", "BAJISTA"):
+        raise ValueError("No hay dirección estructural alcista/bajista confirmada para graficar")
+    trend_color = "#20e66b" if trend == "ALCISTA" else "#ff4655"
     fig.text(0.075, 0.825, trend, ha="left", va="center",
              color=trend_color, fontsize=23, fontweight="bold",
              bbox=dict(boxstyle="round,pad=0.52", fc="#03120d" if trend == "ALCISTA" else "#1b080b",
                        ec=trend_color, lw=2.2))
-    structural_bias = structure.get("bias", "NEUTRAL")
-    structural_label = {"BULLISH": "ESTRUCTURA: ALCISTA",
-                        "BEARISH": "ESTRUCTURA: BAJISTA",
-                        "NEUTRAL": "ESTRUCTURA: SIN SESGO"}.get(
-                            structural_bias, "ESTRUCTURA: SIN SESGO")
-    structural_color = "#19e6df" if structural_bias == "BULLISH" else (
-        "#ff4655" if structural_bias == "BEARISH" else "#f5c451")
-    fig.text(0.075, 0.765, structural_label, ha="left", va="center",
-             color=structural_color, fontsize=11, fontweight="bold")
 
     # Velas reales de BingX: verde alcista y rojo bajista.
     for i, candle in enumerate(data):
@@ -417,7 +409,7 @@ def draw_chart(tf, result, output_path=None, test_mode=False):
                               ec="#f2f2f2", lw=1.0), zorder=12)
 
     # Precio actual destacado al borde derecho.
-    current_color = "#00df62" if trend == "ALCISTA" else ("#ff4655" if trend == "BAJISTA" else "#f5c451")
+    current_color = "#00df62" if trend == "ALCISTA" else "#ff4655"
     ax.axhline(price, color=current_color, linewidth=0.8,
                linestyle=(0, (1, 3)), alpha=0.7, zorder=2)
     ax.annotate(f"{price:,.2f}", (len(data)+1.0, price),
@@ -484,8 +476,8 @@ def send_current_market_test_images():
 
         # En prueba se muestran las cuatro temporalidades si hay al menos
         # un BOS o CHoCH confirmado, incluso con tendencia general lateral.
-        if not has_structure_events(result):
-            print(f"OMITIDA {tf}: todavía no hay BOS ni CHoCH confirmado.")
+        if not has_structure_events(result) or result.get("trend") not in ("ALCISTA", "BAJISTA"):
+            print(f"OMITIDA {tf}: sin dirección alcista/bajista confirmada por BOS/CHoCH.")
             continue
 
         filename = f"parfan_btc_real_{tf}.png"
@@ -493,8 +485,7 @@ def send_current_market_test_images():
         candle_time = datetime.fromtimestamp(last["time"] / 1000, LOCAL_TZ)
         caption = (
             f"PRUEBA CON DATOS REALES — BTC/USDT — {tf.upper()}\n"
-            f"Tendencia general: {result['trend']} | "
-            f"Sesgo estructural: {result['structure']['bias']}\n"
+            f"TENDENCIA: {result['trend']}\n"
             f"Último BOS: {result['structure']['last_bos']['direction'] if result['structure'].get('last_bos') else 'Sin BOS'} | "
             f"Último CHoCH: {result['structure']['last_choch']['direction'] if result['structure'].get('last_choch') else 'Sin CHoCH'}\n"
             f"Última vela cerrada: {candle_time.strftime('%d/%m/%Y %H:%M:%S')} (UTC-3)\n"
@@ -510,8 +501,8 @@ def send_current_market_test_images():
         sent += 1
         time.sleep(1.1)
     print(
-        f"PRUEBA REAL COMPLETADA: {sent} imágenes direccionales enviadas de {len(TIMEFRAMES)} temporalidades revisadas. "
-        "Solo se envían tendencias ALCISTAS o BAJISTAS con estructura confirmada; las laterales se omiten."
+        f"PRUEBA REAL COMPLETADA: {sent} imágenes enviadas de {len(TIMEFRAMES)} temporalidades revisadas. "
+        "Solo se muestran direcciones ALCISTAS o BAJISTAS confirmadas por estructura."
     )
 
 def load_state():
@@ -558,8 +549,9 @@ def caption_for(tf, result, event, trend_changed):
     structure = result["structure"]
     bos = structure.get("last_bos")
     choch = structure.get("last_choch")
+    if trend not in ("ALCISTA", "BAJISTA"):
+        raise ValueError("No se envían gráficos sin dirección estructural confirmada")
     lines = [f"BTC/USDT — {tf.upper()} | TENDENCIA: {trend}"]
-    lines.append(f"SESGO ESTRUCTURAL: {structure.get('bias', 'NEUTRAL')}")
     lines.append(
         f"ÚLTIMO BOS: {bos['direction']} | Origen: {bos['origin_price']:,.2f}"
         if bos else "ÚLTIMO BOS: sin evento confirmado"
@@ -602,7 +594,8 @@ def main():
 
     # No filtrar por tendencia general: si hay BOS o CHoCH confirmado,
     # enviar el gráfico incluso cuando EMA/ADX clasifique el mercado como lateral.
-    eligible = {tf: result for tf, result in results.items() if has_structure_events(result)}
+    eligible = {tf: result for tf, result in results.items()
+                if has_structure_events(result) and result.get("trend") in ("ALCISTA", "BAJISTA")}
     updated = dict(previous)
     initial = not any(tf in previous for tf in TIMEFRAMES)
     trend_changes, event_changes = {}, {}
@@ -613,7 +606,7 @@ def main():
                        "candle_time": result["candle_time"]}
 
     if not eligible:
-        print("Sin BOS ni CHoCH confirmados. No se generan ni envian imagenes.")
+        print("Sin dirección alcista/bajista confirmada por BOS/CHoCH. No se generan ni envian imagenes.")
         save_state(updated)
         return
 
