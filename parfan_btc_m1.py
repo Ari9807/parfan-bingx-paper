@@ -85,12 +85,12 @@ def draw(data, st):
     view=data[-CANDLES:]; offset=len(data)-len(view); price=data[-1]["close"]
     fig,ax=plt.subplots(figsize=(9,12),facecolor="#050b13")
     ax.set_facecolor("#07131f")
-    fig.text(.5,.965,"BTC/USDT",ha="center",color="white",fontsize=25,weight="bold")
-    fig.text(.5,.925,"ANÁLISIS DE ESTRUCTURA",ha="center",color="#d9f3ff",fontsize=15,weight="bold")
+    fig.text(.5,.965,"BTC/USDT",ha="center",color="white",fontsize=32,weight="bold")
+    fig.text(.5,.925,"ANÁLISIS DE ESTRUCTURA",ha="center",color="#d9f3ff",fontsize=19,weight="bold")
     color="#00e676" if st["bias"]=="ALCISTA" else "#ff4055" if st["bias"]=="BAJISTA" else "#ffd43b"
-    fig.text(.5,.875,st["bias"],ha="center",color=color,fontsize=23,weight="bold",
+    fig.text(.5,.875,st["bias"],ha="center",color=color,fontsize=29,weight="bold",
              bbox=dict(boxstyle="round,pad=.45",fc="#101b2b",ec=color,lw=2))
-    fig.text(.5,.835,"TEMPORALIDAD M1",ha="center",color="#8feaff",fontsize=12,weight="bold")
+    fig.text(.5,.835,"TEMPORALIDAD M1",ha="center",color="#8feaff",fontsize=16,weight="bold")
     for j,c in enumerate(view):
         up=c["close"]>=c["open"]; col="#00df82" if up else "#ff4055"
         ax.vlines(j,c["low"],c["high"],color=col,lw=1.1)
@@ -102,26 +102,24 @@ def draw(data, st):
         if 0<=bx<len(view):
             ax.plot([max(0,bx-5),bx],[ev["level"],ev["level"]],color="#ff58e8",lw=2)
             ax.text(max(0,bx-5),ev["level"]," CHoCH" if ev["type"]=="CHoCH" else " BOS nivel roto",
-                    color="#ff8bea",fontsize=9,va="bottom")
+                    color="#ff8bea",fontsize=12,va="bottom",weight="bold")
         sx=ev["bos_index"]-offset
         if sx<0: sx=0
         bc="#00dfb0" if ev["direction"]=="ALCISTA" else "#ff4055"
         ax.plot([sx,len(view)-1],[ev["bos_level"],ev["bos_level"]],color=bc,lw=2)
         ax.text(len(view)-1,ev["bos_level"],f" BOS {ev['bos_level']:,.2f}",
-                color=bc,fontsize=10,ha="right",va="bottom")
+                color=bc,fontsize=13,ha="right",va="bottom",weight="bold")
     ax.axhline(price,color="#ffffff",lw=.8,alpha=.55,ls=":")
-    ax.text(len(view)-1,price,f"  {price:,.2f}",color="white",fontsize=12,
-            ha="right",va="bottom",weight="bold")
-    ax.set_xlim(-1,len(view)+2); ax.grid(alpha=.12,color="#9cc5dc")
+        ax.set_xlim(-1,len(view)+2); ax.grid(alpha=.12,color="#9cc5dc")
     ax.tick_params(axis="x",bottom=False,labelbottom=False)
     ax.tick_params(axis="y",colors="#d5e6f2",labelsize=10,left=False,right=True,
-                   labelleft=False,labelright=True)
+                   labelleft=False,labelright=True,labelsize=13)
     ax.yaxis.tick_right()
     for sp in ax.spines.values(): sp.set_color("#13bdf5")
-    ax.set_title("BTC-USDT · velas de 1 minuto cerradas",color="#d9f3ff",pad=14)
+    ax.set_title("BTC-USDT · velas de 1 minuto cerradas",color="#d9f3ff",pad=14,fontsize=17,weight="bold")
     stamp=datetime.now(TZ).strftime("%d/%m/%Y  %H:%M:%S (UTC-3)")
     fig.text(.5,.035,stamp+"  ·  Análisis informativo; no ejecuta operaciones",
-             ha="center",color="#9bb8ca",fontsize=9)
+             ha="center",color="#9bb8ca",fontsize=11)
     fig.subplots_adjust(left=.06,right=.91,top=.78,bottom=.09)
     fig.savefig(IMAGE,dpi=160,facecolor=fig.get_facecolor())
     plt.close(fig)
