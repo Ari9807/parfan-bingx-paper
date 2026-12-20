@@ -1,0 +1,15 @@
+services:
+  - type: worker
+    name: btc-checklist-telegram
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: python btc_checklist_bot.py
+    disk:
+      name: btc-checklist-data
+      mountPath: /opt/render/project/src/data
+      sizeGB: 1
+    envVars:
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: CHECKLIST_DB_PATH
+        value: /opt/render/project/src/data/btc_checklist.sqlite3
