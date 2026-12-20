@@ -152,8 +152,9 @@ def analyze_h1(data):
     candidates = [p for p in (highs if bias == "ALCISTA" else lows) if (p[1] > price if bias == "ALCISTA" else p[1] < price)]
     target = (min(candidates, key=lambda p:p[1]) if bias == "ALCISTA" else max(candidates, key=lambda p:p[1])) if candidates else None
     latest = {}
+    # Conservar el BOS y el CHoCH más recientes aunque sean de direcciones distintas.
     for e in events:
-        if e["direction"] == bias: latest[e["type"]] = e
+        latest[e["type"]] = e
     return {"bias":bias,"event":events[-1] if events else None,"events":events,
             "last_bos":latest.get("BOS"),"last_choch":latest.get("CHoCH"),"target":target}
 
@@ -189,7 +190,41 @@ def draw(data, state, label, interval):
 
     ev = state['event']
     if interval == '1h':
-        pass  # H1 structure annotations are added in the dedicated renderer.
+        # H1: dibujar siempre el último BOS y el último CHoCH calculados sobre
+        # todo el histórico, aunque el pivote haya quedado fuera de las 90 velas visibles.
+        for item, tag, color in (
+            (state.get("last_bos"), "BOS", "#26c6a6"),
+            (state.get("last_choch"), "CHoCH", "#ffb04a")
+        ):
+            if not item:
+                continue
+            level = item["level"]
+            pivot = item["pivot_index"] - offset
+            brk = item["break_index"] - offset
+            x0 = max(0, pivot)
+            x1 = len(view) - 1
+            if brk < 0:
+                x0 = 0
+            if x0 > x1:
+                x0 = 0
+            ax.plot([x0, x1], [level, level], color=color, lw=1.9,
+                    linestyle="-" if tag == "BOS" else (0, (5, 3)), zorder=6)
+            direction = item["direction"]
+            ax.annotate(f"{tag} {direction}  {level:,.1f}",
+                        xy=(x1, level), xytext=(-5, 7 if tag == "BOS" else -13),
+                        textcoords="offset points", color=color, fontsize=11,
+                        weight="bold", ha="right", va="bottom" if tag == "BOS" else "top",
+                        bbox=dict(fc="#050505", ec=color, lw=.7, alpha=.96, pad=2),
+                        zorder=8)
+        target = state.get("target")
+        if target:
+            level = target[1]
+            ax.axhline(level, color="#8d9cff", lw=1.1, ls=(0, (2, 4)), alpha=.9, zorder=4)
+            ax.annotate(("RESISTENCIA " if bias == "ALCISTA" else "SOPORTE ") + f"{level:,.1f}",
+                        xy=(len(view)-1, level), xytext=(-5, 5),
+                        textcoords="offset points", color="#aab7ff", fontsize=9,
+                        ha="right", va="bottom",
+                        bbox=dict(fc="#050505", ec="none", alpha=.9, pad=1), zorder=7)
     elif interval == '15m':
         # M15: mostrar solamente el CHoCH y el BOS más recientes.
         events = state.get('events', [])
