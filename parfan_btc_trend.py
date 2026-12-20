@@ -7,7 +7,6 @@ Envía tres imágenes verticales 3:4 (una por temporalidad) a Telegram.
 """
 import json
 import os
-import random
 import time
 import urllib.parse
 import urllib.request
@@ -305,7 +304,7 @@ def draw_chart(tf, result, output_path=None, test_mode=False):
              bbox=dict(boxstyle="round,pad=0.55", fc="#061522",
                        ec="#20bfff", lw=2.0))
     trend = result["trend"]
-    trend_color = "#20e66b" if trend == "ALCISTA" else "#ff4655"
+    trend_color = "#20e66b" if trend == "ALCISTA" else ("#ff4655" if trend == "BAJISTA" else "#f5c451")
     fig.text(0.075, 0.825, trend, ha="left", va="center",
              color=trend_color, fontsize=23, fontweight="bold",
              bbox=dict(boxstyle="round,pad=0.52", fc="#03120d" if trend == "ALCISTA" else "#1b080b",
@@ -395,7 +394,7 @@ def draw_chart(tf, result, output_path=None, test_mode=False):
                               ec="#f2f2f2", lw=1.0), zorder=12)
 
     # Precio actual destacado al borde derecho.
-    current_color = "#00df62" if trend == "ALCISTA" else "#ff4655"
+    current_color = "#00df62" if trend == "ALCISTA" else ("#ff4655" if trend == "BAJISTA" else "#f5c451")
     ax.axhline(price, color=current_color, linewidth=0.8,
                linestyle=(0, (1, 3)), alpha=0.7, zorder=2)
     ax.annotate(f"{price:,.2f}", (len(data)+1.0, price),
@@ -434,177 +433,52 @@ def draw_chart(tf, result, output_path=None, test_mode=False):
     plt.close(fig)
 
 
-def _interpolate_test_path(anchors, count, seed):
-    """Trayectoria de prueba con ruido correlacionado y anclajes exactos."""
-    import math
-    rng = random.Random(seed)
-    values = [0.0] * count
-    for (i0, p0), (i1, p1) in zip(anchors, anchors[1:]):
-        span = max(1, i1 - i0)
-        shocks = []
-        shock = 0.0
-        for _ in range(span + 1):
-            shock = 0.58 * shock + rng.gauss(0.0, 1.0)
-            shocks.append(shock)
-        start_shock, end_shock = shocks[0], shocks[-1]
-        scale = max(abs(p0), abs(p1)) * 0.00115
-        for step, i in enumerate(range(i0, i1 + 1)):
-            ratio = step / span
-            base = p0 + (p1 - p0) * ratio
-            bridge = shocks[step] - (start_shock * (1-ratio) + end_shock * ratio)
-            local_wave = 0.00028 * p0 * math.sin(i * 1.71)
-            values[i] = base + bridge * scale * math.sin(math.pi * ratio) + local_wave * math.sin(math.pi * ratio)
-        values[i0], values[i1] = p0, p1
-    for i in range(0, anchors[0][0]):
-        values[i] = anchors[0][1] + rng.gauss(0.0, anchors[0][1] * 0.00045)
-    for i in range(anchors[-1][0] + 1, count):
-        values[i] = anchors[-1][1] + rng.gauss(0.0, anchors[-1][1] * 0.00045)
-    return values
-
-
-def make_synthetic_test_result(tf, direction):
-    """Crea velas OHLC plausibles y anclajes estructurales que coinciden con mechas reales."""
-    interval_ms = TIMEFRAMES[tf]
-    now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
-    bullish = direction == "ALCISTA"
-    count = CHART_CANDLES
-
-    if bullish:
-        # Caída previa, rebote, máximo de referencia, mínimo del impulso,
-        # CHoCH confirmado y continuación alcista hasta resistencia.
-        anchors = [
-            (0, 45600.0), (10, 44500.0), (20, 43000.0), (26, 42800.0),
-            (34, 44000.0), (42, 46300.0), (48, 45500.0), (52, 44800.0),
-            (56, 45050.0), (60, 44400.0), (66, 43811.10), (70, 44300.0),
-            (75, 45130.0), (81, 45900.0), (88, 47000.0), (94, 47200.0),
-            (99, 47144.0)
-        ]
-        origin_index, pivot_index, break_index = 66, 56, 75
-        origin_price, broken_level = 43811.10, 45050.0
-        target = 47265.0
-        trend, bias, event_direction = "ALCISTA", "BULLISH", "ALCISTA"
-    else:
-        # Subida previa, suelo de referencia, máximo del impulso,
-        # CHoCH confirmado y continuación bajista hasta soporte.
-        anchors = [
-            (0, 42800.0), (10, 43900.0), (20, 45500.0), (30, 46300.0),
-            (38, 45500.0), (44, 45100.0), (50, 44750.0), (54, 44950.0),
-            (58, 45400.0), (62, 45800.0), (66, 46188.0), (70, 45600.0),
-            (75, 44880.0), (82, 44000.0), (90, 43000.0), (99, 42856.0)
-        ]
-        origin_index, pivot_index, break_index = 66, 54, 75
-        origin_price, broken_level = 46188.0, 44950.0
-        target = 42700.0
-        trend, bias, event_direction = "BAJISTA", "BEARISH", "BAJISTA"
-
-    seed = (sum(ord(ch) for ch in tf) * 1009) + (17 if bullish else 31)
-    rng = random.Random(seed)
-    closes = _interpolate_test_path(anchors, count, seed)
-    data = []
-    previous_close = closes[0]
-    for i, close in enumerate(closes):
-        open_price = previous_close + rng.gauss(0.0, close * 0.00038)
-        wick_up = abs(rng.gauss(close * 0.00042, close * 0.00016))
-        wick_down = abs(rng.gauss(close * 0.00042, close * 0.00016))
-        high = max(open_price, close) + wick_up
-        low = min(open_price, close) - wick_down
-        data.append({
-            "time": now_ms - (count - 1 - i) * interval_ms,
-            "open": open_price, "high": high, "low": low,
-            "close": close, "volume": rng.uniform(0.7, 1.4)
-        })
-        previous_close = close
-
-    # La mecha exacta del origen determina el nivel BOS.
-    # El pivote exacto determina el nivel CHoCH.
-    if bullish:
-        data[origin_index].update({
-            "open": 43920.0, "high": 43960.0,
-            "low": origin_price, "close": 43900.0
-        })
-        data[pivot_index].update({
-            "open": 44970.0, "high": broken_level,
-            "low": 44920.0, "close": 44995.0
-        })
-        data[break_index].update({
-            "open": 44950.0, "high": 45200.0,
-            "low": 44900.0, "close": 45130.0
-        })
-        data[-1].update({
-            "open": 47080.0, "high": 47200.0,
-            "low": 47050.0, "close": 47144.0
-        })
-        highs = [(94, target)]
-        lows = [(origin_index, origin_price)]
-    else:
-        data[origin_index].update({
-            "open": 46120.0, "high": origin_price,
-            "low": 46050.0, "close": 46090.0
-        })
-        data[pivot_index].update({
-            "open": 45020.0, "high": 45080.0,
-            "low": broken_level, "close": 45000.0
-        })
-        data[break_index].update({
-            "open": 45020.0, "high": 45070.0,
-            "low": 44780.0, "close": 44880.0
-        })
-        data[-1].update({
-            "open": 42920.0, "high": 42980.0,
-            "low": 42790.0, "close": 42856.0
-        })
-        highs = [(origin_index, origin_price)]
-        lows = [(94, target)]
-
-    # Validación OHLC y comprobación de que el CHoCH ocurre antes de las últimas velas.
-    for candle in data:
-        assert candle["low"] <= min(candle["open"], candle["close"])
-        assert candle["high"] >= max(candle["open"], candle["close"])
-    assert data[origin_index]["low" if bullish else "high"] == origin_price
-    assert data[pivot_index]["high" if bullish else "low"] == broken_level
-    assert (data[break_index]["close"] > broken_level if bullish
-            else data[break_index]["close"] < broken_level)
-    assert break_index < count - 1
-    assert (data[-1]["close"] > broken_level if bullish
-            else data[-1]["close"] < broken_level)
-
-    event = {
-        "type": "CHoCH", "direction": event_direction,
-        "broken_level": broken_level,
-        "origin_index": origin_index, "origin_price": origin_price,
-        "pivot_index": pivot_index, "break_index": break_index,
-        "time": data[break_index]["time"]
-    }
-    structure = {
-        "bias": bias, "highs": highs, "lows": lows,
-        "last_bos": None, "last_choch": event, "event": event
-    }
-    return {
-        "data": data, "trend": trend, "ema20": [], "ema50": [],
-        "structure": structure, "candle_time": data[-1]["time"],
-        "test_target": (target, "PRÓXIMA RESISTENCIA" if bullish else "PRÓXIMO SOPORTE")
-    }
-
-
-
-def send_six_directional_test_images():
-    """Envía 2 direcciones x 3 temporalidades sin consultar BingX ni tocar el estado real."""
+def send_current_market_test_images():
+    """Envía gráficos de prueba con velas cerradas y actuales descargadas de BingX."""
     sent = 0
-    for tf in TIMEFRAMES:
-        for direction in ("ALCISTA", "BAJISTA"):
-            result = make_synthetic_test_result(tf, direction)
-            filename = f"parfan_test_{direction.lower()}_{tf}.png"
-            draw_chart(tf, result, output_path=filename, test_mode=True)
-            caption = (
-                f"PRUEBA VISUAL — BTC/USDT — {tf.upper()} — {direction}\n"
-                "Diseño de referencia Parfan BTC | BOS desde mecha de origen\n"
-                "CHoCH termina en la vela de ruptura. Datos simulados; no son señales reales."
-            )
-            send_telegram_photo(filename, caption)
-            print(f"PRUEBA enviada: {direction} {tf}")
-            sent += 1
-    print(f"PRUEBA COMPLETADA: {sent}/6 imágenes enviadas a Telegram.")
+    now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+    for tf, interval_ms in TIMEFRAMES.items():
+        result = analyze(tf, interval_ms)
+        candles = result["data"]
+        if len(candles) < 100:
+            raise RuntimeError(f"Datos insuficientes para {tf}: {len(candles)} velas")
 
+        # Verifica que la última vela usada sea reciente y esté cerrada.
+        last = candles[-1]
+        age_ms = now_ms - (last["time"] + interval_ms)
+        max_age_ms = interval_ms * 2
+        if age_ms < -5_000 or age_ms > max_age_ms:
+            raise RuntimeError(
+                f"Datos desactualizados en {tf}: última vela cerrada hace "
+                f"{max(0, age_ms) // 1000}s"
+            )
+
+        for candle in candles[-CHART_CANDLES:]:
+            if not (candle["low"] <= min(candle["open"], candle["close"])
+                    and candle["high"] >= max(candle["open"], candle["close"])
+                    and candle["high"] >= candle["low"]):
+                raise RuntimeError(f"OHLC inválido recibido de BingX en {tf}")
+
+        filename = f"parfan_btc_real_{tf}.png"
+        draw_chart(tf, result, output_path=filename, test_mode=True)
+        candle_time = datetime.fromtimestamp(last["time"] / 1000, LOCAL_TZ)
+        caption = (
+            f"PRUEBA CON DATOS REALES — BTC/USDT — {tf.upper()}\n"
+            f"Tendencia detectada: {result['trend']} | "
+            f"Estructura: {result['structure']['bias']}\n"
+            f"Última vela cerrada: {candle_time.strftime('%d/%m/%Y %H:%M:%S')} (UTC-3)\n"
+            f"Fuente: BingX Perpetual | {len(candles)} velas OHLC reales. "
+            "No se fuerza una dirección ni se inventan precios."
+        )
+        send_telegram_photo(filename, caption)
+        print(
+            f"PRUEBA REAL enviada: {tf} | tendencia={result['trend']} | "
+            f"estructura={result['structure']['bias']} | "
+            f"cierre={candle_time.isoformat()} | velas={len(candles)}"
+        )
+        sent += 1
+        time.sleep(1.1)
+    print(f"PRUEBA REAL COMPLETADA: {sent}/3 imágenes con velas actuales de BingX.")
 
 def load_state():
     try:
@@ -660,8 +534,9 @@ def caption_for(tf, result, event, trend_changed):
 def main():
     force_test = os.environ.get("FORCE_TELEGRAM_TEST", "").strip().lower() in ("1", "true", "yes", "on")
     if force_test:
-        # Modo aislado: seis gráficos sintéticos, sin llamadas a BingX y sin cambiar el estado real.
-        send_six_directional_test_images()
+        # Modo de validación: usa OHLC reales recientes de BingX.
+        # No simula tendencias opuestas ni modifica el estado operativo.
+        send_current_market_test_images()
         return
 
     previous = load_state()
