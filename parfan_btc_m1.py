@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Parfan BTC M1/M5/M15: análisis estructural BOS/CHoCH. Solo alertas; no opera."""
-import json, os, urllib.parse, urllib.request
+import json, os, time, urllib.parse, urllib.request
 from datetime import datetime, timezone, timedelta
 import matplotlib
 matplotlib.use("Agg")
