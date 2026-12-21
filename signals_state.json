@@ -40,12 +40,7 @@
     "side": "SHORT",
     "h1_close_ms": 1797753600000,
     "last_m5_checked_ms": 1797813600000,
-    "threshold_5m": 75.0,
+    "threshold_5m": 75,
     "rsi1h": 78.38309519375514
-  },
-  "XAUT-USDT_sequence": {
-    "stage": 2,
-    "side": "SHORT",
-    "signal_time_ms": 1797812400000
   }
 }
