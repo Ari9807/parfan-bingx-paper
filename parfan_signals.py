@@ -32,7 +32,7 @@ SYMBOLS = [
     "SOL-USDT", "LINK-USDT", "ADA-USDT", "AVAX-USDT",
     "DOGE-USDT", "HYPE-USDT", "ZEC-USDT", "TAO-USDT",
     "LTC-USDT", "ENA-USDT", "WLD-USDT", "NEAR-USDT",
-    "AAVE-USDT", "SUI-USDT", "STRK-USDT", "XAUT-USDT",
+    "AAVE-USDT", "SUI-USDT", "STRK-USDT",
     "ARB-USDT", "INJ-USDT"
 ]
 BASE_URL = "https://open-api.bingx.com"
