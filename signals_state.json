@@ -33,7 +33,7 @@
     "stage": 1,
     "side": "SHORT",
     "h1_close_ms": 1797933600000,
-    "last_m5_checked_ms": 1797952800000,
+    "last_m5_checked_ms": 1797955500000,
     "threshold_5m": 75.0,
     "rsi1h": 76.03062672830193
   },
@@ -41,9 +41,7 @@
     "stage": 0
   },
   "STRK-USDT_sequence": {
-    "stage": 2,
-    "side": "SHORT",
-    "signal_time_ms": 1797951300000
+    "stage": 0
   },
   "ARB-USDT_sequence": {
     "stage": 0
@@ -55,7 +53,7 @@
     "stage": 1,
     "side": "LONG",
     "h1_close_ms": 1797890400000,
-    "last_m5_checked_ms": 1797952800000,
+    "last_m5_checked_ms": 1797955500000,
     "threshold_5m": 25.0,
     "rsi1h": 24.439025946082822
   }
