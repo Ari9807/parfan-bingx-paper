@@ -30,12 +30,9 @@
     "stage": 0
   },
   "WLD-USDT_sequence": {
-    "stage": 1,
+    "stage": 2,
     "side": "SHORT",
-    "h1_close_ms": 1797933600000,
-    "last_m5_checked_ms": 1797973200000,
-    "threshold_5m": 75.0,
-    "rsi1h": 76.03062672830193
+    "signal_time_ms": 1797973500000
   },
   "TAO-USDT_sequence": {
     "stage": 0
