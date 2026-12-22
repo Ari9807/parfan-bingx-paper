@@ -15,7 +15,12 @@
     "stage": 0
   },
   "DOGE-USDT_sequence": {
-    "stage": 0
+    "stage": 1,
+    "side": "SHORT",
+    "h1_close_ms": 1797976800000,
+    "last_m5_checked_ms": 1797976800000,
+    "threshold_5m": 75.0,
+    "rsi1h": 77.32750522124367
   },
   "SOL-USDT_sequence": {
     "stage": 0
@@ -30,9 +35,7 @@
     "stage": 0
   },
   "WLD-USDT_sequence": {
-    "stage": 2,
-    "side": "SHORT",
-    "signal_time_ms": 1797973500000
+    "stage": 0
   },
   "TAO-USDT_sequence": {
     "stage": 0
@@ -50,5 +53,13 @@
     "stage": 2,
     "side": "LONG",
     "signal_time_ms": 1797963000000
+  },
+  "BTC-USDT_sequence": {
+    "stage": 1,
+    "side": "SHORT",
+    "h1_close_ms": 1797976800000,
+    "last_m5_checked_ms": 1797976800000,
+    "threshold_5m": 75.0,
+    "rsi1h": 75.6465955951594
   }
 }
