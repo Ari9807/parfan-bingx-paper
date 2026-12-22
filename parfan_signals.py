@@ -30,7 +30,7 @@ from matplotlib import patheffects
 SYMBOLS = [
     "BTC-USDT", "ETH-USDT", "BNB-USDT", "XRP-USDT",
     "SOL-USDT", "LINK-USDT", "ADA-USDT", "AVAX-USDT",
-    "DOGE-USDT", "HYPE-USDT", "ZEC-USDT", "TAO-USDT",
+    "DOGE-USDT", "HYPE-USDT", "TAO-USDT",
     "LTC-USDT", "ENA-USDT", "WLD-USDT", "NEAR-USDT",
     "AAVE-USDT", "SUI-USDT", "STRK-USDT",
     "ARB-USDT", "INJ-USDT"
