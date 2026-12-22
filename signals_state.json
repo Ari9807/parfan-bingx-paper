@@ -39,7 +39,7 @@
     "stage": 1,
     "side": "SHORT",
     "h1_close_ms": 1797753600000,
-    "last_m5_checked_ms": 1797928500000,
+    "last_m5_checked_ms": 1797931200000,
     "threshold_5m": 75,
     "rsi1h": 78.38309519375514
   },
@@ -47,15 +47,13 @@
     "stage": 0
   },
   "NEAR-USDT_sequence": {
-    "stage": 2,
-    "side": "LONG",
-    "signal_time_ms": 1797917100000
+    "stage": 0
   },
   "ZEC-USDT_sequence": {
     "stage": 1,
     "side": "LONG",
     "h1_close_ms": 1797890400000,
-    "last_m5_checked_ms": 1797928200000,
+    "last_m5_checked_ms": 1797930900000,
     "threshold_5m": 25.0,
     "rsi1h": 24.439025946082822
   }
