@@ -15,12 +15,9 @@
     "stage": 0
   },
   "DOGE-USDT_sequence": {
-    "stage": 1,
+    "stage": 2,
     "side": "SHORT",
-    "h1_close_ms": 1797976800000,
-    "last_m5_checked_ms": 1797976800000,
-    "threshold_5m": 75.0,
-    "rsi1h": 77.32750522124367
+    "signal_time_ms": 1797977100000
   },
   "SOL-USDT_sequence": {
     "stage": 0
@@ -55,11 +52,8 @@
     "signal_time_ms": 1797963000000
   },
   "BTC-USDT_sequence": {
-    "stage": 1,
+    "stage": 2,
     "side": "SHORT",
-    "h1_close_ms": 1797976800000,
-    "last_m5_checked_ms": 1797976800000,
-    "threshold_5m": 75.0,
-    "rsi1h": 75.6465955951594
+    "signal_time_ms": 1797977100000
   }
 }
