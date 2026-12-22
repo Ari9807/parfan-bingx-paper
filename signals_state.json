@@ -33,7 +33,7 @@
     "stage": 1,
     "side": "SHORT",
     "h1_close_ms": 1797933600000,
-    "last_m5_checked_ms": 1797960600000,
+    "last_m5_checked_ms": 1797963000000,
     "threshold_5m": 75.0,
     "rsi1h": 76.03062672830193
   },
@@ -50,11 +50,8 @@
     "stage": 0
   },
   "ZEC-USDT_sequence": {
-    "stage": 1,
+    "stage": 2,
     "side": "LONG",
-    "h1_close_ms": 1797890400000,
-    "last_m5_checked_ms": 1797960600000,
-    "threshold_5m": 25.0,
-    "rsi1h": 24.439025946082822
+    "signal_time_ms": 1797963000000
   }
 }
