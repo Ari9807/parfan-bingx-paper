@@ -18,9 +18,7 @@
     "stage": 0
   },
   "SOL-USDT_sequence": {
-    "stage": 2,
-    "side": "SHORT",
-    "signal_time_ms": 1798050600000
+    "stage": 0
   },
   "XRP-USDT_sequence": {
     "stage": 0
@@ -58,7 +56,7 @@
     "stage": 1,
     "side": "SHORT",
     "h1_close_ms": 1797980400000,
-    "last_m5_checked_ms": 1798051200000,
+    "last_m5_checked_ms": 1798054200000,
     "threshold_5m": 75.0,
     "rsi1h": 77.65498354647258
   }
