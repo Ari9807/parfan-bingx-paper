@@ -53,11 +53,8 @@
     "stage": 0
   },
   "BNB-USDT_sequence": {
-    "stage": 1,
+    "stage": 2,
     "side": "SHORT",
-    "h1_close_ms": 1797980400000,
-    "last_m5_checked_ms": 1798098900000,
-    "threshold_5m": 75.0,
-    "rsi1h": 77.65498354647258
+    "signal_time_ms": 1798099800000
   }
 }
