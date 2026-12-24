@@ -21,7 +21,12 @@
     "stage": 0
   },
   "XRP-USDT_sequence": {
-    "stage": 0
+    "stage": 1,
+    "side": "SHORT",
+    "h1_close_ms": 1798124400000,
+    "last_m5_checked_ms": 1798124400000,
+    "threshold_5m": 75.0,
+    "rsi1h": 79.63044747746379
   },
   "ENA-USDT_sequence": {
     "stage": 0
@@ -36,7 +41,12 @@
     "stage": 0
   },
   "STRK-USDT_sequence": {
-    "stage": 0
+    "stage": 1,
+    "side": "SHORT",
+    "h1_close_ms": 1798124400000,
+    "last_m5_checked_ms": 1798124400000,
+    "threshold_5m": 75.0,
+    "rsi1h": 76.74983862261237
   },
   "ARB-USDT_sequence": {
     "stage": 0
@@ -53,7 +63,7 @@
     "stage": 1,
     "side": "SHORT",
     "h1_close_ms": 1798120800000,
-    "last_m5_checked_ms": 1798120800000,
+    "last_m5_checked_ms": 1798124700000,
     "threshold_5m": 75.0,
     "rsi1h": 75.4054629646241
   },
@@ -64,7 +74,7 @@
     "stage": 1,
     "side": "SHORT",
     "h1_close_ms": 1798102800000,
-    "last_m5_checked_ms": 1798122300000,
+    "last_m5_checked_ms": 1798125000000,
     "threshold_5m": 75.0,
     "rsi1h": 76.01830731139992
   }
