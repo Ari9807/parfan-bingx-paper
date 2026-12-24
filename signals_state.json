@@ -9,20 +9,14 @@
     "stage": 0
   },
   "ADA-USDT_sequence": {
-    "stage": 1,
+    "stage": 2,
     "side": "SHORT",
-    "h1_close_ms": 1798128000000,
-    "last_m5_checked_ms": 1798150500000,
-    "threshold_5m": 75.0,
-    "rsi1h": 75.3453928715461
+    "signal_time_ms": 1798151400000
   },
   "AVAX-USDT_sequence": {
-    "stage": 1,
+    "stage": 2,
     "side": "SHORT",
-    "h1_close_ms": 1798128000000,
-    "last_m5_checked_ms": 1798150500000,
-    "threshold_5m": 75.0,
-    "rsi1h": 79.70561223696276
+    "signal_time_ms": 1798151400000
   },
   "DOGE-USDT_sequence": {
     "stage": 0
@@ -63,19 +57,13 @@
     "stage": 0
   },
   "BNB-USDT_sequence": {
-    "stage": 1,
+    "stage": 2,
     "side": "SHORT",
-    "h1_close_ms": 1798131600000,
-    "last_m5_checked_ms": 1798150200000,
-    "threshold_5m": 75.0,
-    "rsi1h": 75.66843272180465
+    "signal_time_ms": 1798151100000
   },
   "INJ-USDT_sequence": {
-    "stage": 1,
+    "stage": 2,
     "side": "SHORT",
-    "h1_close_ms": 1798102800000,
-    "last_m5_checked_ms": 1798150500000,
-    "threshold_5m": 75.0,
-    "rsi1h": 76.01830731139992
+    "signal_time_ms": 1798151400000
   }
 }
