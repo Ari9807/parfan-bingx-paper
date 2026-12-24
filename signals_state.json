@@ -50,7 +50,12 @@
     "signal_time_ms": 1797963000000
   },
   "BTC-USDT_sequence": {
-    "stage": 0
+    "stage": 1,
+    "side": "SHORT",
+    "h1_close_ms": 1798120800000,
+    "last_m5_checked_ms": 1798120800000,
+    "threshold_5m": 75.0,
+    "rsi1h": 75.4054629646241
   },
   "BNB-USDT_sequence": {
     "stage": 0
@@ -59,7 +64,7 @@
     "stage": 1,
     "side": "SHORT",
     "h1_close_ms": 1798102800000,
-    "last_m5_checked_ms": 1798119300000,
+    "last_m5_checked_ms": 1798122300000,
     "threshold_5m": 75.0,
     "rsi1h": 76.01830731139992
   }
