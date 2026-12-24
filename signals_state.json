@@ -9,14 +9,10 @@
     "stage": 0
   },
   "ADA-USDT_sequence": {
-    "stage": 2,
-    "side": "SHORT",
-    "signal_time_ms": 1798151400000
+    "stage": 0
   },
   "AVAX-USDT_sequence": {
-    "stage": 2,
-    "side": "SHORT",
-    "signal_time_ms": 1798151400000
+    "stage": 0
   },
   "DOGE-USDT_sequence": {
     "stage": 0
@@ -57,13 +53,9 @@
     "stage": 0
   },
   "BNB-USDT_sequence": {
-    "stage": 2,
-    "side": "SHORT",
-    "signal_time_ms": 1798151100000
+    "stage": 0
   },
   "INJ-USDT_sequence": {
-    "stage": 2,
-    "side": "SHORT",
-    "signal_time_ms": 1798151400000
+    "stage": 0
   }
 }
