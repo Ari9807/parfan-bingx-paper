@@ -50,12 +50,25 @@
     "signal_time_ms": 1797963000000
   },
   "BTC-USDT_sequence": {
-    "stage": 0
+    "stage": 1,
+    "side": "SHORT",
+    "h1_close_ms": 1798196400000,
+    "last_m5_checked_ms": 1798196400000,
+    "threshold_5m": 75.0,
+    "rsi1h": 75.21045676660734
   },
   "BNB-USDT_sequence": {
     "stage": 0
   },
   "INJ-USDT_sequence": {
     "stage": 0
+  },
+  "AAVE-USDT_sequence": {
+    "stage": 1,
+    "side": "SHORT",
+    "h1_close_ms": 1798196400000,
+    "last_m5_checked_ms": 1798196400000,
+    "threshold_5m": 75.0,
+    "rsi1h": 75.15109381596939
   }
 }
