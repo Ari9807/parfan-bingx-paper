@@ -12,7 +12,12 @@
     "stage": 0
   },
   "AVAX-USDT_sequence": {
-    "stage": 0
+    "stage": 1,
+    "side": "LONG",
+    "h1_close_ms": 1798275600000,
+    "last_m5_checked_ms": 1798275600000,
+    "threshold_5m": 25.0,
+    "rsi1h": 24.250963137819312
   },
   "DOGE-USDT_sequence": {
     "stage": 0
@@ -36,7 +41,7 @@
     "stage": 1,
     "side": "SHORT",
     "h1_close_ms": 1798250400000,
-    "last_m5_checked_ms": 1798275000000,
+    "last_m5_checked_ms": 1798276800000,
     "threshold_5m": 75.0,
     "rsi1h": 75.09274428537309
   },
