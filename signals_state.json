@@ -12,9 +12,7 @@
     "stage": 0
   },
   "AVAX-USDT_sequence": {
-    "stage": 2,
-    "side": "LONG",
-    "signal_time_ms": 1798278600000
+    "stage": 0
   },
   "DOGE-USDT_sequence": {
     "stage": 0
