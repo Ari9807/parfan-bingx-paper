@@ -35,9 +35,7 @@
     "stage": 0
   },
   "TAO-USDT_sequence": {
-    "stage": 2,
-    "side": "SHORT",
-    "signal_time_ms": 1798278300000
+    "stage": 0
   },
   "STRK-USDT_sequence": {
     "stage": 0
