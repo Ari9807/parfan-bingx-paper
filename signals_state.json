@@ -33,7 +33,12 @@
     "stage": 0
   },
   "TAO-USDT_sequence": {
-    "stage": 0
+    "stage": 1,
+    "side": "SHORT",
+    "h1_close_ms": 1798250400000,
+    "last_m5_checked_ms": 1798250400000,
+    "threshold_5m": 75.0,
+    "rsi1h": 75.09274428537309
   },
   "STRK-USDT_sequence": {
     "stage": 0
