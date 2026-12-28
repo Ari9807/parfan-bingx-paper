@@ -1,0 +1,45 @@
+name: EMA50 H1 Touch Alerts
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "*/5 * * * *"
+  push:
+    branches: [main]
+    paths:
+      - "ema50_h1_touch.py"
+      - ".github/workflows/ema50-h1-touch.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ema50-h1-touch
+  cancel-in-progress: false
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Restore alert state
+        uses: actions/cache@v4
+        with:
+          path: ema50_h1_touch_state.json
+          key: ema50-h1-touch-${{ github.run_id }}
+          restore-keys: |
+            ema50-h1-touch-
+
+      - name: Check BTC and ETH H1 candles
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python ema50_h1_touch.py
