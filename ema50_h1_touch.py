@@ -117,9 +117,13 @@ def send_telegram(message):
 def load_state():
     try:
         with open(STATE_FILE, "r", encoding="utf-8") as file:
-            return json.load(file)
+            state = json.load(file)
     except (OSError, ValueError):
-        return {"last_alerted_candle": {}}
+        state = {}
+
+    # "armed" evita avisos repetidos hasta que el precio se aleje de la EMA.
+    state.setdefault("armed", {"BTC-USDT": True, "ETH-USDT": True})
+    return state
 
 
 def save_state(state):
@@ -129,7 +133,7 @@ def save_state(state):
 
 def main():
     state = load_state()
-    alerted = state.setdefault("last_alerted_candle", {})
+    armed = state.setdefault("armed", {"BTC-USDT": True, "ETH-USDT": True})
     errors = []
 
     for index, symbol in enumerate(SYMBOLS):
@@ -141,7 +145,16 @@ def main():
             candle_time = str(current["time"])
 
             touched = current["low"] <= ema <= current["high"]
-            already_alerted = alerted.get(symbol) == candle_time
+            distance_pct = abs(current["close"] - ema) / ema * 100.0
+            is_armed = armed.get(symbol, True)
+
+            # Rearmar solo después de una vela sin contacto cuyo cierre quede
+            # al menos 0,20% alejado de la EMA. Así no alerta en cada vela
+            # mientras el precio permanece pegado a la media.
+            if not is_armed and not touched and distance_pct >= 0.20:
+                armed[symbol] = True
+                is_armed = True
+                print("REARMED:", symbol, "distance_pct", round(distance_pct, 4))
 
             print(
                 symbol,
@@ -150,9 +163,11 @@ def main():
                 "low", current["low"],
                 "high", current["high"],
                 "touched", touched,
+                "distance_pct", round(distance_pct, 4),
+                "armed", is_armed,
             )
 
-            if touched and not already_alerted:
+            if touched and is_armed:
                 local_time = datetime.fromtimestamp(
                     current["time"] / 1000, TZ
                 ).strftime("%d/%m/%Y %H:%M")
@@ -167,7 +182,7 @@ def main():
                     "Aviso informativo; no es una señal de compra ni de venta."
                 )
                 send_telegram(message)
-                alerted[symbol] = candle_time
+                armed[symbol] = False
                 save_state(state)
                 print("TELEGRAM SENT:", symbol, candle_time)
         except Exception as exc:
