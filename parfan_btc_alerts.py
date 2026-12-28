@@ -320,44 +320,44 @@ def main():
             "https://cointelegraph.com/rss",
         ]
         for url in feed_urls:
-          try:
-            root = ET.fromstring(fetch(url))
-            for entry in root.findall("./channel/item")[:30]:
-                title = clean(entry.findtext("title"))
-                link = (entry.findtext("link") or "").strip()
-                desc = clean(entry.findtext("description"))
-                if not title or not link or link in seen:
-                    continue
-                published = parse_date(entry.findtext("pubDate"))
-                if not recent(published):
-                    continue
-                text = (title + " " + desc).casefold()
-                if any(x in text for x in EXCLUDE):
-                    continue
-                if not any(term in text for term in terms):
-                    continue
-                # Filtrado menos restrictivo: descarta rumores explícitos,
-                # pero no exige un verbo concreto de "hecho confirmado".
-                headline = title.casefold()
-                if any(x in headline for x in SPECULATION):
-                    continue
-                if any(x in headline for x in EXCLUDE):
-                    continue
-                source_node = entry.find("source")
-                source = clean(source_node.text) if source_node is not None and source_node.text else "Fuente no informada"
-                try:
-                    translated = translate(title)
-                except Exception as err:
-                    # No marcar como vista: podrá reintentarse en la próxima ejecución.
-                    print(f"Traducción pendiente; se reintentará: {err}")
-                    continue
-                found.append({
-                    "key": link, "category": category, "title": translated,
-                    "original_title": title, "source": source,
-                    "date": format_date(published), "published": published
-                })
-        except Exception as err:
-            print(f"Error en categoría {category}: {err}")
+            try:
+                root = ET.fromstring(fetch(url))
+                for entry in root.findall("./channel/item")[:30]:
+                    title = clean(entry.findtext("title"))
+                    link = (entry.findtext("link") or "").strip()
+                    desc = clean(entry.findtext("description"))
+                    if not title or not link or link in seen:
+                        continue
+                    published = parse_date(entry.findtext("pubDate"))
+                    if not recent(published):
+                        continue
+                    text = (title + " " + desc).casefold()
+                    if any(x in text for x in EXCLUDE):
+                        continue
+                    if not any(term in text for term in terms):
+                        continue
+                    # Filtrado menos restrictivo: descarta rumores explícitos,
+                    # pero no exige un verbo concreto de "hecho confirmado".
+                    headline = title.casefold()
+                    if any(x in headline for x in SPECULATION):
+                        continue
+                    if any(x in headline for x in EXCLUDE):
+                        continue
+                    source_node = entry.find("source")
+                    source = clean(source_node.text) if source_node is not None and source_node.text else "Fuente no informada"
+                    try:
+                        translated = translate(title)
+                    except Exception as err:
+                        # No marcar como vista: podrá reintentarse en la próxima ejecución.
+                        print(f"Traducción pendiente; se reintentará: {err}")
+                        continue
+                    found.append({
+                        "key": link, "category": category, "title": translated,
+                        "original_title": title, "source": source,
+                        "date": format_date(published), "published": published
+                    })
+            except Exception as err:
+                print(f"Error en fuente {url} / categoría {category}: {err}")
 
     unique, keys = [], set()
     for item in sorted(found, key=lambda x: x["published"], reverse=True):
