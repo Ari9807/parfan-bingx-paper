@@ -1,0 +1,62 @@
+name: Alertas de noticias Bitcoin
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "parfan_btc_alerts.py"
+      - ".github/workflows/btc-news-alerts.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: btc-news-alerts
+  cancel-in-progress: false
+
+jobs:
+  news:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Instalar dependencias
+        run: |
+          python -m pip install --upgrade pip
+          pip install "Pillow>=10,<13"
+
+      - name: Verificar credenciales de Telegram
+        env:
+          BTC_TELEGRAM_TOKEN: ${{ secrets.BTC_TELEGRAM_TOKEN || secrets.TELEGRAM_BOT_TOKEN }}
+          BTC_TELEGRAM_CHAT_ID: ${{ secrets.BTC_TELEGRAM_CHAT_ID || secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          test -n "$BTC_TELEGRAM_TOKEN" || (echo "::error::Falta BTC_TELEGRAM_TOKEN o TELEGRAM_BOT_TOKEN" && exit 1)
+          test -n "$BTC_TELEGRAM_CHAT_ID" || (echo "::error::Falta BTC_TELEGRAM_CHAT_ID o TELEGRAM_CHAT_ID" && exit 1)
+
+      - name: Buscar y enviar noticias
+        env:
+          BTC_TELEGRAM_TOKEN: ${{ secrets.BTC_TELEGRAM_TOKEN || secrets.TELEGRAM_BOT_TOKEN }}
+          BTC_TELEGRAM_CHAT_ID: ${{ secrets.BTC_TELEGRAM_CHAT_ID || secrets.TELEGRAM_CHAT_ID }}
+        run: python parfan_btc_alerts.py
+
+      - name: Guardar estado para evitar duplicados
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add btc_alerts_state.json
+          git diff --cached --quiet || git commit -m "Actualizar estado del bot de noticias BTC"
+          git pull --rebase origin main
+          git push
