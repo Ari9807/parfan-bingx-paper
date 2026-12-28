@@ -17,8 +17,9 @@ TOKEN = os.environ["BTC_TELEGRAM_TOKEN"]
 CHAT_ID = os.environ["BTC_TELEGRAM_CHAT_ID"]
 STATE_FILE = "btc_alerts_state.json"
 IMAGE_FILE = "alerta_bitcoin.png"
-MAX_AGE_HOURS = 24
+MAX_AGE_HOURS = 36
 MAX_PER_RUN = 8
+MAX_TRANSLATION_ATTEMPTS = 3
 ART = timezone(timedelta(hours=-3))
 
 TOPICS = [
@@ -111,16 +112,22 @@ def format_date(date):
 
 
 def translate(text):
-    # Si el servicio limita o falla, se descarta el titular; nunca se envía en inglés.
-    time.sleep(2)
-    url = "https://translate.googleapis.com/translate_a/single?" + urllib.parse.urlencode({
-        "client": "gtx", "sl": "auto", "tl": "es", "dt": "t", "q": text
-    })
-    data = json.loads(fetch(url).decode("utf-8"))
-    result = "".join(p[0] for p in data[0] if p and p[0]).strip()
-    if not result or result.casefold() == text.strip().casefold():
-        raise RuntimeError("Traducción vacía o sin cambios")
-    return result
+    last_error = None
+    for attempt in range(MAX_TRANSLATION_ATTEMPTS):
+        try:
+            url = "https://translate.googleapis.com/translate_a/single?" + urllib.parse.urlencode({
+                "client": "gtx", "sl": "auto", "tl": "es", "dt": "t", "q": text
+            })
+            data = json.loads(fetch(url, timeout=20).decode("utf-8"))
+            result = "".join(p[0] for p in data[0] if p and p[0]).strip()
+            if result and result.casefold() != text.strip().casefold():
+                return result
+            raise RuntimeError("Traducción vacía o sin cambios")
+        except Exception as err:
+            last_error = err
+            if attempt + 1 < MAX_TRANSLATION_ATTEMPTS:
+                time.sleep(3 * (attempt + 1))
+    raise RuntimeError(f"Traducción fallida tras reintentos: {last_error}")
 
 
 def load_state():
@@ -322,17 +329,20 @@ def main():
                     continue
                 if not any(term in text for term in terms):
                     continue
-                if any(x in text for x in SPECULATION):
+                # Filtrado menos restrictivo: descarta rumores explícitos,
+                # pero no exige un verbo concreto de "hecho confirmado".
+                headline = title.casefold()
+                if any(x in headline for x in SPECULATION):
                     continue
-                if not any(x in text for x in CONFIRMED):
+                if any(x in headline for x in EXCLUDE):
                     continue
                 source_node = entry.find("source")
                 source = clean(source_node.text) if source_node is not None and source_node.text else "Fuente no informada"
                 try:
                     translated = translate(title)
                 except Exception as err:
-                    print(f"Noticia descartada: traducción fallida: {err}")
-                    seen.add(link)
+                    # No marcar como vista: podrá reintentarse en la próxima ejecución.
+                    print(f"Traducción pendiente; se reintentará: {err}")
                     continue
                 found.append({
                     "key": link, "category": category, "title": translated,
@@ -359,7 +369,9 @@ def main():
     state["seen"] = list(seen)[-3000:]
     with open(STATE_FILE, "w", encoding="utf-8") as f:
         json.dump(state, f, ensure_ascii=False, indent=2)
-    print(f"Revisión terminada. Tarjetas enviadas: {sent}")
+    print(f"Revisión terminada. Noticias detectadas: {len(unique)}. Tarjetas enviadas: {sent}.")
+    if sent == 0:
+        print("Sin envíos: revisar si no hubo noticias que superaran los filtros o si fallaron las fuentes/traducciones.")
 
 
 if __name__ == "__main__":
