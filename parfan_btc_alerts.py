@@ -309,13 +309,20 @@ def main():
     state = load_state()
     seen = set(state.get("seen", []))
     found = []
+    # Google News por tema + dos RSS directos como respaldo.
     for category, query, terms in TOPICS:
-        url = "https://news.google.com/rss/search?" + urllib.parse.urlencode({
+        google_url = "https://news.google.com/rss/search?" + urllib.parse.urlencode({
             "q": query, "hl": "en-US", "gl": "US", "ceid": "US:en"
         })
-        try:
+        feed_urls = [
+            google_url,
+            "https://www.coindesk.com/arc/outboundfeeds/rss/",
+            "https://cointelegraph.com/rss",
+        ]
+        for url in feed_urls:
+          try:
             root = ET.fromstring(fetch(url))
-            for entry in root.findall("./channel/item")[:20]:
+            for entry in root.findall("./channel/item")[:30]:
                 title = clean(entry.findtext("title"))
                 link = (entry.findtext("link") or "").strip()
                 desc = clean(entry.findtext("description"))
