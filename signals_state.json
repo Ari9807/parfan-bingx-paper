@@ -39,12 +39,17 @@
     "stage": 1,
     "side": "SHORT",
     "h1_close_ms": 1798354800000,
-    "last_m5_checked_ms": 1798425000000,
+    "last_m5_checked_ms": 1798427700000,
     "threshold_5m": 75.0,
     "rsi1h": 75.87895571672863
   },
   "ARB-USDT_sequence": {
-    "stage": 0
+    "stage": 1,
+    "side": "LONG",
+    "h1_close_ms": 1798426800000,
+    "last_m5_checked_ms": 1798426800000,
+    "threshold_5m": 25.0,
+    "rsi1h": 23.792348145428036
   },
   "NEAR-USDT_sequence": {
     "stage": 0
