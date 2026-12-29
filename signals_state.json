@@ -27,12 +27,9 @@
     "stage": 0
   },
   "SUI-USDT_sequence": {
-    "stage": 1,
+    "stage": 2,
     "side": "LONG",
-    "h1_close_ms": 1798444800000,
-    "last_m5_checked_ms": 1798539900000,
-    "threshold_5m": 25.0,
-    "rsi1h": 21.813918126243422
+    "signal_time_ms": 1798541400000
   },
   "WLD-USDT_sequence": {
     "stage": 0
@@ -50,7 +47,7 @@
     "stage": 1,
     "side": "LONG",
     "h1_close_ms": 1798444800000,
-    "last_m5_checked_ms": 1798539900000,
+    "last_m5_checked_ms": 1798542900000,
     "threshold_5m": 25.0,
     "rsi1h": 23.529041683208305
   },
@@ -63,18 +60,15 @@
     "stage": 0
   },
   "BNB-USDT_sequence": {
-    "stage": 1,
+    "stage": 2,
     "side": "LONG",
-    "h1_close_ms": 1798444800000,
-    "last_m5_checked_ms": 1798539900000,
-    "threshold_5m": 25.0,
-    "rsi1h": 20.50378280582015
+    "signal_time_ms": 1798541400000
   },
   "INJ-USDT_sequence": {
     "stage": 1,
     "side": "LONG",
     "h1_close_ms": 1798444800000,
-    "last_m5_checked_ms": 1798539900000,
+    "last_m5_checked_ms": 1798542900000,
     "threshold_5m": 25.0,
     "rsi1h": 23.67086666160573
   },
@@ -85,7 +79,7 @@
     "stage": 1,
     "side": "LONG",
     "h1_close_ms": 1798444800000,
-    "last_m5_checked_ms": 1798539900000,
+    "last_m5_checked_ms": 1798542900000,
     "threshold_5m": 25.0,
     "rsi1h": 23.07506654135932
   }
