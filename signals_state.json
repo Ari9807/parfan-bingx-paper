@@ -3,22 +3,16 @@
   "telegram_test_sent": true,
   "demo_btc_sent": true,
   "ETH-USDT_sequence": {
-    "stage": 2,
-    "side": "LONG",
-    "signal_time_ms": 1798529700000
+    "stage": 0
   },
   "LINK-USDT_sequence": {
-    "stage": 2,
-    "side": "LONG",
-    "signal_time_ms": 1798530300000
+    "stage": 0
   },
   "ADA-USDT_sequence": {
     "stage": 0
   },
   "AVAX-USDT_sequence": {
-    "stage": 2,
-    "side": "LONG",
-    "signal_time_ms": 1798530300000
+    "stage": 0
   },
   "DOGE-USDT_sequence": {
     "stage": 0
@@ -27,27 +21,21 @@
     "stage": 0
   },
   "XRP-USDT_sequence": {
-    "stage": 2,
-    "side": "LONG",
-    "signal_time_ms": 1798529700000
+    "stage": 0
   },
   "ENA-USDT_sequence": {
-    "stage": 2,
-    "side": "LONG",
-    "signal_time_ms": 1798530300000
+    "stage": 0
   },
   "SUI-USDT_sequence": {
     "stage": 1,
     "side": "LONG",
     "h1_close_ms": 1798444800000,
-    "last_m5_checked_ms": 1798531200000,
+    "last_m5_checked_ms": 1798533900000,
     "threshold_5m": 25.0,
     "rsi1h": 21.813918126243422
   },
   "WLD-USDT_sequence": {
-    "stage": 2,
-    "side": "LONG",
-    "signal_time_ms": 1798530000000
+    "stage": 0
   },
   "TAO-USDT_sequence": {
     "stage": 0
@@ -56,18 +44,15 @@
     "stage": 0
   },
   "ARB-USDT_sequence": {
-    "stage": 1,
+    "stage": 2,
     "side": "LONG",
-    "h1_close_ms": 1798473600000,
-    "last_m5_checked_ms": 1798531200000,
-    "threshold_5m": 25.0,
-    "rsi1h": 24.250855740201075
+    "signal_time_ms": 1798531500000
   },
   "NEAR-USDT_sequence": {
     "stage": 1,
     "side": "LONG",
     "h1_close_ms": 1798444800000,
-    "last_m5_checked_ms": 1798531200000,
+    "last_m5_checked_ms": 1798533900000,
     "threshold_5m": 25.0,
     "rsi1h": 23.529041683208305
   },
@@ -77,15 +62,13 @@
     "signal_time_ms": 1797963000000
   },
   "BTC-USDT_sequence": {
-    "stage": 2,
-    "side": "LONG",
-    "signal_time_ms": 1798530300000
+    "stage": 0
   },
   "BNB-USDT_sequence": {
     "stage": 1,
     "side": "LONG",
     "h1_close_ms": 1798444800000,
-    "last_m5_checked_ms": 1798530900000,
+    "last_m5_checked_ms": 1798533600000,
     "threshold_5m": 25.0,
     "rsi1h": 20.50378280582015
   },
@@ -93,7 +76,7 @@
     "stage": 1,
     "side": "LONG",
     "h1_close_ms": 1798444800000,
-    "last_m5_checked_ms": 1798531200000,
+    "last_m5_checked_ms": 1798533900000,
     "threshold_5m": 25.0,
     "rsi1h": 23.67086666160573
   },
@@ -104,7 +87,7 @@
     "stage": 1,
     "side": "LONG",
     "h1_close_ms": 1798444800000,
-    "last_m5_checked_ms": 1798531200000,
+    "last_m5_checked_ms": 1798533900000,
     "threshold_5m": 25.0,
     "rsi1h": 23.07506654135932
   }
