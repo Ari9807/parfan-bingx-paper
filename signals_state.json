@@ -45,7 +45,7 @@
     "stage": 1,
     "side": "LONG",
     "h1_close_ms": 1798444800000,
-    "last_m5_checked_ms": 1798570200000,
+    "last_m5_checked_ms": 1798572900000,
     "threshold_5m": 25.0,
     "rsi1h": 23.529041683208305
   },
@@ -64,7 +64,7 @@
     "stage": 1,
     "side": "LONG",
     "h1_close_ms": 1798444800000,
-    "last_m5_checked_ms": 1798570200000,
+    "last_m5_checked_ms": 1798572900000,
     "threshold_5m": 25.0,
     "rsi1h": 23.67086666160573
   },
@@ -72,9 +72,7 @@
     "stage": 0
   },
   "LTC-USDT_sequence": {
-    "stage": 2,
-    "side": "LONG",
-    "signal_time_ms": 1798569900000
+    "stage": 0
   },
   "HYPE-USDT_sequence": {
     "stage": 2,
