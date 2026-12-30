@@ -33,13 +33,18 @@
     "stage": 0
   },
   "TAO-USDT_sequence": {
-    "stage": 0
+    "stage": 1,
+    "side": "LONG",
+    "h1_close_ms": 1798628400000,
+    "last_m5_checked_ms": 1798628400000,
+    "threshold_5m": 25.0,
+    "rsi1h": 24.448362059547293
   },
   "STRK-USDT_sequence": {
     "stage": 1,
     "side": "SHORT",
     "h1_close_ms": 1798599600000,
-    "last_m5_checked_ms": 1798627200000,
+    "last_m5_checked_ms": 1798629900000,
     "threshold_5m": 75.0,
     "rsi1h": 75.27351232524711
   },
@@ -64,7 +69,7 @@
     "stage": 1,
     "side": "LONG",
     "h1_close_ms": 1798444800000,
-    "last_m5_checked_ms": 1798627200000,
+    "last_m5_checked_ms": 1798629900000,
     "threshold_5m": 25.0,
     "rsi1h": 23.67086666160573
   },
