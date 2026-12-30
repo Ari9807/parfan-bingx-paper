@@ -39,7 +39,7 @@
     "stage": 1,
     "side": "SHORT",
     "h1_close_ms": 1798599600000,
-    "last_m5_checked_ms": 1798622100000,
+    "last_m5_checked_ms": 1798624800000,
     "threshold_5m": 75.0,
     "rsi1h": 75.27351232524711
   },
@@ -64,7 +64,7 @@
     "stage": 1,
     "side": "LONG",
     "h1_close_ms": 1798444800000,
-    "last_m5_checked_ms": 1798622100000,
+    "last_m5_checked_ms": 1798624800000,
     "threshold_5m": 25.0,
     "rsi1h": 23.67086666160573
   },
