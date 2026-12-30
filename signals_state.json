@@ -36,7 +36,7 @@
     "stage": 1,
     "side": "LONG",
     "h1_close_ms": 1798628400000,
-    "last_m5_checked_ms": 1798656600000,
+    "last_m5_checked_ms": 1798659300000,
     "threshold_5m": 25.0,
     "rsi1h": 24.448362059547293
   },
@@ -44,7 +44,7 @@
     "stage": 1,
     "side": "SHORT",
     "h1_close_ms": 1798599600000,
-    "last_m5_checked_ms": 1798656600000,
+    "last_m5_checked_ms": 1798659600000,
     "threshold_5m": 75.0,
     "rsi1h": 75.27351232524711
   },
@@ -66,9 +66,7 @@
     "stage": 0
   },
   "INJ-USDT_sequence": {
-    "stage": 2,
-    "side": "LONG",
-    "signal_time_ms": 1798654500000
+    "stage": 0
   },
   "AAVE-USDT_sequence": {
     "stage": 0
