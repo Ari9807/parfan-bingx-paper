@@ -3,9 +3,7 @@
   "telegram_test_sent": true,
   "demo_btc_sent": true,
   "ETH-USDT_sequence": {
-    "stage": 2,
-    "side": "SHORT",
-    "signal_time_ms": 1798679100000
+    "stage": 0
   },
   "LINK-USDT_sequence": {
     "stage": 0
@@ -38,14 +36,12 @@
     "stage": 1,
     "side": "LONG",
     "h1_close_ms": 1798628400000,
-    "last_m5_checked_ms": 1798698300000,
+    "last_m5_checked_ms": 1798702800000,
     "threshold_5m": 25.0,
     "rsi1h": 24.448362059547293
   },
   "STRK-USDT_sequence": {
-    "stage": 2,
-    "side": "SHORT",
-    "signal_time_ms": 1798685400000
+    "stage": 0
   },
   "ARB-USDT_sequence": {
     "stage": 0
@@ -59,15 +55,13 @@
     "signal_time_ms": 1797963000000
   },
   "BTC-USDT_sequence": {
-    "stage": 2,
-    "side": "SHORT",
-    "signal_time_ms": 1798679100000
+    "stage": 0
   },
   "BNB-USDT_sequence": {
     "stage": 1,
     "side": "SHORT",
     "h1_close_ms": 1798686000000,
-    "last_m5_checked_ms": 1798698300000,
+    "last_m5_checked_ms": 1798702800000,
     "threshold_5m": 75.0,
     "rsi1h": 75.00744252515312
   },
