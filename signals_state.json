@@ -36,7 +36,7 @@
     "stage": 1,
     "side": "LONG",
     "h1_close_ms": 1798628400000,
-    "last_m5_checked_ms": 1798747800000,
+    "last_m5_checked_ms": 1798749900000,
     "threshold_5m": 25.0,
     "rsi1h": 24.448362059547293
   },
@@ -50,7 +50,7 @@
     "stage": 1,
     "side": "SHORT",
     "h1_close_ms": 1798714800000,
-    "last_m5_checked_ms": 1798747800000,
+    "last_m5_checked_ms": 1798749900000,
     "threshold_5m": 75.0,
     "rsi1h": 75.47406031639974
   },
@@ -66,7 +66,7 @@
     "stage": 1,
     "side": "SHORT",
     "h1_close_ms": 1798686000000,
-    "last_m5_checked_ms": 1798747500000,
+    "last_m5_checked_ms": 1798749600000,
     "threshold_5m": 75.0,
     "rsi1h": 75.00744252515312
   },
