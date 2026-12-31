@@ -36,7 +36,7 @@
     "stage": 1,
     "side": "LONG",
     "h1_close_ms": 1798628400000,
-    "last_m5_checked_ms": 1798725000000,
+    "last_m5_checked_ms": 1798728000000,
     "threshold_5m": 25.0,
     "rsi1h": 24.448362059547293
   },
@@ -50,7 +50,7 @@
     "stage": 1,
     "side": "SHORT",
     "h1_close_ms": 1798714800000,
-    "last_m5_checked_ms": 1798725000000,
+    "last_m5_checked_ms": 1798728000000,
     "threshold_5m": 75.0,
     "rsi1h": 75.47406031639974
   },
@@ -66,7 +66,7 @@
     "stage": 1,
     "side": "SHORT",
     "h1_close_ms": 1798686000000,
-    "last_m5_checked_ms": 1798725000000,
+    "last_m5_checked_ms": 1798727700000,
     "threshold_5m": 75.0,
     "rsi1h": 75.00744252515312
   },
@@ -80,8 +80,6 @@
     "stage": 0
   },
   "HYPE-USDT_sequence": {
-    "stage": 2,
-    "side": "SHORT",
-    "signal_time_ms": 1798715700000
+    "stage": 0
   }
 }
