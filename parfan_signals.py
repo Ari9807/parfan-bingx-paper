@@ -89,7 +89,11 @@ def http_json(url):
             if result.get("code") == 0:
                 return result.get("data", [])
             error_text = f"BingX {result.get('code')}: {result.get('msg', 'Error')}"
-            if str(result.get("code")) != "100410":
+            # 109500 es un fallo temporal del servicio de cotizaciones.
+            # Reintentar igual que los errores transitorios de BingX en vez
+            # de abandonar el símbolo al primer intento.
+            transient_codes = {"100410", "109500"}
+            if str(result.get("code")) not in transient_codes:
                 raise RuntimeError(error_text)
         except urllib.error.HTTPError as error:
             LAST_REQUEST_TIME = time.monotonic()
