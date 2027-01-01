@@ -15,7 +15,12 @@
     "stage": 0
   },
   "DOGE-USDT_sequence": {
-    "stage": 0
+    "stage": 1,
+    "side": "LONG",
+    "h1_close_ms": 1798840800000,
+    "last_m5_checked_ms": 1798840800000,
+    "threshold_5m": 25.0,
+    "rsi1h": 24.299064517300636
   },
   "SOL-USDT_sequence": {
     "stage": 0
@@ -33,9 +38,7 @@
     "stage": 0
   },
   "TAO-USDT_sequence": {
-    "stage": 2,
-    "side": "LONG",
-    "signal_time_ms": 1798838400000
+    "stage": 0
   },
   "STRK-USDT_sequence": {
     "stage": 0
