@@ -309,7 +309,11 @@ def main():
     state = load_state()
     seen = set(state.get("seen", []))
     found = []
-    # Google News por tema + dos RSS directos como respaldo.
+    # Google News por tema + RSS directos. Los feeds globales se descargan
+    # una sola vez por ejecución para evitar solicitudes redundantes y bloqueos.
+    feed_cache = {}
+    translation_cache = {}
+    successful_feeds = set()
     for category, query, terms in TOPICS:
         google_url = "https://news.google.com/rss/search?" + urllib.parse.urlencode({
             "q": query, "hl": "en-US", "gl": "US", "ceid": "US:en"
@@ -321,7 +325,10 @@ def main():
         ]
         for url in feed_urls:
             try:
-                root = ET.fromstring(fetch(url))
+                if url not in feed_cache:
+                    feed_cache[url] = ET.fromstring(fetch(url))
+                root = feed_cache[url]
+                successful_feeds.add(url)
                 for entry in root.findall("./channel/item")[:30]:
                     title = clean(entry.findtext("title"))
                     link = (entry.findtext("link") or "").strip()
@@ -346,7 +353,10 @@ def main():
                     source_node = entry.find("source")
                     source = clean(source_node.text) if source_node is not None and source_node.text else "Fuente no informada"
                     try:
-                        translated = translate(title)
+                        cache_key = title.casefold()
+                        if cache_key not in translation_cache:
+                            translation_cache[cache_key] = translate(title)
+                        translated = translation_cache[cache_key]
                     except Exception as err:
                         # No marcar como vista: podrá reintentarse en la próxima ejecución.
                         print(f"Traducción pendiente; se reintentará: {err}")
