@@ -3,7 +3,12 @@
   "telegram_test_sent": true,
   "demo_btc_sent": true,
   "ETH-USDT_sequence": {
-    "stage": 0
+    "stage": 1,
+    "side": "LONG",
+    "h1_close_ms": 1798905600000,
+    "last_m5_checked_ms": 1798905600000,
+    "threshold_5m": 25.0,
+    "rsi1h": 23.12668274316117
   },
   "LINK-USDT_sequence": {
     "stage": 0
@@ -12,7 +17,7 @@
     "stage": 1,
     "side": "LONG",
     "h1_close_ms": 1798884000000,
-    "last_m5_checked_ms": 1798904400000,
+    "last_m5_checked_ms": 1798906200000,
     "threshold_5m": 25.0,
     "rsi1h": 24.65407504315816
   },
@@ -20,7 +25,7 @@
     "stage": 1,
     "side": "LONG",
     "h1_close_ms": 1798851600000,
-    "last_m5_checked_ms": 1798904400000,
+    "last_m5_checked_ms": 1798906200000,
     "threshold_5m": 25.0,
     "rsi1h": 24.061667228874967
   },
@@ -31,15 +36,13 @@
     "stage": 0
   },
   "XRP-USDT_sequence": {
-    "stage": 2,
-    "side": "LONG",
-    "signal_time_ms": 1798903500000
+    "stage": 0
   },
   "ENA-USDT_sequence": {
     "stage": 1,
     "side": "LONG",
     "h1_close_ms": 1798880400000,
-    "last_m5_checked_ms": 1798904400000,
+    "last_m5_checked_ms": 1798906200000,
     "threshold_5m": 25.0,
     "rsi1h": 24.233784053971405
   },
@@ -47,7 +50,7 @@
     "stage": 1,
     "side": "LONG",
     "h1_close_ms": 1798873200000,
-    "last_m5_checked_ms": 1798904400000,
+    "last_m5_checked_ms": 1798906200000,
     "threshold_5m": 25.0,
     "rsi1h": 24.12766395038591
   },
@@ -64,7 +67,7 @@
     "stage": 1,
     "side": "LONG",
     "h1_close_ms": 1798851600000,
-    "last_m5_checked_ms": 1798904400000,
+    "last_m5_checked_ms": 1798906200000,
     "threshold_5m": 25.0,
     "rsi1h": 22.507123243360027
   },
