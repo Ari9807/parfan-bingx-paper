@@ -15,7 +15,7 @@
     "stage": 1,
     "side": "LONG",
     "h1_close_ms": 1798851600000,
-    "last_m5_checked_ms": 1798875000000,
+    "last_m5_checked_ms": 1798877700000,
     "threshold_5m": 25.0,
     "rsi1h": 24.061667228874967
   },
@@ -29,7 +29,7 @@
     "stage": 1,
     "side": "LONG",
     "h1_close_ms": 1798851600000,
-    "last_m5_checked_ms": 1798875000000,
+    "last_m5_checked_ms": 1798877700000,
     "threshold_5m": 25.0,
     "rsi1h": 24.522388544237387
   },
@@ -40,7 +40,7 @@
     "stage": 1,
     "side": "LONG",
     "h1_close_ms": 1798873200000,
-    "last_m5_checked_ms": 1798873200000,
+    "last_m5_checked_ms": 1798878000000,
     "threshold_5m": 25.0,
     "rsi1h": 24.12766395038591
   },
@@ -48,12 +48,9 @@
     "stage": 0
   },
   "TAO-USDT_sequence": {
-    "stage": 1,
+    "stage": 2,
     "side": "LONG",
-    "h1_close_ms": 1798844400000,
-    "last_m5_checked_ms": 1798875300000,
-    "threshold_5m": 25.0,
-    "rsi1h": 21.424257446154726
+    "signal_time_ms": 1798876500000
   },
   "STRK-USDT_sequence": {
     "stage": 0
@@ -62,7 +59,7 @@
     "stage": 1,
     "side": "LONG",
     "h1_close_ms": 1798851600000,
-    "last_m5_checked_ms": 1798875300000,
+    "last_m5_checked_ms": 1798878000000,
     "threshold_5m": 25.0,
     "rsi1h": 22.507123243360027
   },
@@ -81,7 +78,12 @@
     "stage": 0
   },
   "INJ-USDT_sequence": {
-    "stage": 0
+    "stage": 1,
+    "side": "LONG",
+    "h1_close_ms": 1798876800000,
+    "last_m5_checked_ms": 1798876800000,
+    "threshold_5m": 25.0,
+    "rsi1h": 21.91846889653479
   },
   "AAVE-USDT_sequence": {
     "stage": 0
